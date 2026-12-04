@@ -101,15 +101,15 @@ fun DiaryScreen(d: Data, nav: Nav) {
             "${monthName(now.monthValue)} · $spells spells · $good good days"))
         Column(Modifier.padding(horizontal = 14.dp)) {
             Spacer(Modifier.height(6.dp))
-            Segments(listOf(tr("Одеяло", "Quilt"), tr("Сыщик", "Detective"), tr("Письмо", "Letter")), DiaryTab.tab) { DiaryTab.tab = it }
+            Segments(listOf(tr("Одеяло", "Quilt"), tr("Сыщик", "Detective"), tr("Письмо", "Letter"), tr("Цифры", "Numbers")), DiaryTab.tab) { DiaryTab.tab = it }
             Spacer(Modifier.height(10.dp))
-            when (DiaryTab.tab) { 0 -> QuiltPane(d, nav); 1 -> Board(d, nav); else -> Letters(d) }
+            when (DiaryTab.tab) { 0 -> QuiltPane(d, nav); 1 -> Board(d, nav); 2 -> Letters(d); else -> Numbers(d) }
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-fun icon(kind: String) = when (kind) { "eat" -> "icon_eat"; "water" -> "icon_water"; "pill" -> "icon_pill"; "move" -> "icon_walk"; "sleep" -> "icon_sleep"; "wake" -> "icon_sunrise"; "bp" -> "icon_tonometer"; "caf" -> "drink_coffee"; else -> "icon_star" }
+fun icon(kind: String) = when (kind) { "own" -> "icon_star"; "eat" -> "icon_eat"; "water" -> "icon_water"; "pill" -> "icon_pill"; "move" -> "icon_walk"; "sleep" -> "icon_sleep"; "wake" -> "icon_sunrise"; "bp" -> "icon_tonometer"; "caf" -> "drink_coffee"; else -> "icon_star" }
 
 @Composable
 private fun Line(time: String, icon: String, text: String, onClick: () -> Unit) {

@@ -6,6 +6,22 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.0] - 2026-12-04
+
+### Added
+- **Your own care (#32):** a «Your own» button by the coffee keeps the kinds of care that matter to you – breathing exercises, hand cream, a stretch: add them, mark one with a tap, take them away.
+- **Numbers (#32):** a new diary tab for this week or this month – how many times and on how many days each trouble came, the days the water was enough, meals, scheduled medicine, sleep, moving, caffeine and your own kinds of care.
+
+### Fixed
+- **The pet's size (#33):** it grows with its stage – a baby is no longer as big as a grown-up – and round kinds like the raccoon and the newt are drawn a little smaller, as big as the fox looks.
+- **Hunger (#30):** a meal keeps the pet full for an hour, and it's hungry again in about seven; four and a half hours after breakfast it's under half, not still full.
+
+<!-- tg
+В дневнике появилась вкладка «Цифры»: сколько раз за неделю или месяц болело, сколько дней хватило воды, сон, лекарства и движение
+Можно добавить свою заботу – дыхательные упражнения, крем для рук – и отмечать её одним нажатием
+Питомец растёт по стадиям, а круглые зверьки больше не выглядят огромными; сытость теперь честно убывает за несколько часов
+-->
+
 ## [1.5.0] - 2026-11-28
 
 ### Added

@@ -72,6 +72,7 @@ import app.caregotchi.ui.components.Token
 import app.caregotchi.ui.components.StrengthBar
 import app.caregotchi.ui.components.HeadPicker
 import app.caregotchi.ui.components.tap
+import app.caregotchi.ui.components.lip
 import app.caregotchi.ui.theme.C
 import app.caregotchi.ui.theme.T
 import kotlinx.coroutines.launch
@@ -130,6 +131,7 @@ fun Sheets(d: Data, nav: Nav) {
         sheet.startsWith("mark:") -> MarkSheet(sheet.drop(5).toLongOrNull() ?: 0, d, nav)
         sheet.startsWith("add:") -> AddSheet(sheet.drop(4).toLongOrNull() ?: today(), d, nav)
         sheet == "caf" -> CafSheet(d, nav)
+        sheet == "own" -> OwnSheet(d, nav)
         sheet == "move" -> {
             var kind by remember { mutableStateOf("walk") }
             var mins by remember { mutableIntStateOf(30) }
@@ -345,6 +347,7 @@ fun markText(m: app.caregotchi.data.Mark, d: Data): String = when (m.kind) {
     "move" -> word(MOVES, m.sub) + " · ${m.mins} " + tr("мин", "min")
     "caf" -> drinkName(m.sub) + " · ${m.mins} " + tr("мг", "mg")
     "bp" -> tr("Давление ${m.sys}/${m.dia}", "Blood pressure ${m.sys}/${m.dia}") + if (m.pulse > 0) tr(" · пульс ${m.pulse}", " · pulse ${m.pulse}") else ""
+    "own" -> m.sub
     "sleep" -> tr("Отбой", "Went to bed")
     "wake" -> tr("Подъём", "Got up")
     else -> m.kind
@@ -521,6 +524,43 @@ val DRINKS = listOf(Triple("espresso", "Эспрессо" to "Espresso", 65), Tr
 fun drinkName(id: String) = DRINKS.firstOrNull { it.first == id }?.second?.let { tr(it.first, it.second) } ?: id
 
 /** A cup of something with caffeine: pick the drink, maybe a double, and see the day's milligrams against 400. */
+@Composable
+/** Your own kinds of care (#32): a tap marks one for today; they can be added and taken away. */
+fun OwnSheet(d: Data, nav: Nav) {
+    val c = LocalContext.current.container
+    val scope = c.scope
+    val close = { nav.sheet = null }
+    val marks = d.book.marksOn(today()).filter { it.kind == "own" }
+    var name by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    Sheet(close) {
+        Text(tr("Своя забота", "Your own care"), style = T.h2)
+        Text(tr("То, что важно именно вам: дыхательные упражнения, крем для рук, растяжка. Отметка – одно нажатие; сколько раз за неделю и месяц – в дневнике, на вкладке «Цифры».",
+            "What matters to you: breathing exercises, hand cream, a stretch. One tap marks it; how often a week or a month is in the diary, under «Numbers»."), style = T.small)
+        Spacer(Modifier.height(10.dp))
+        if (d.s.own.isEmpty()) Text(tr("Пока пусто – добавьте первое.", "Nothing yet – add the first one."), style = T.body)
+        for (o in d.s.own) {
+            val n = marks.count { it.sub == o }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).lip(if (n > 0) C.okSoft else C.card2, app.caregotchi.ui.components.lerp(if (n > 0) C.okSoft else C.card2, Color.Black, .12f))
+                .clickable(enabled = !editing) { scope.launch { c.log("own", sub = o) } }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Art("icon_star", Modifier.size(26.dp)); Spacer(Modifier.width(8.dp))
+                Text(o, style = T.bodyB, modifier = Modifier.weight(1f))
+                if (editing) Text(tr("убрать", "remove"), style = T.smallB.copy(color = C.bad), modifier = Modifier.clickable { scope.launch { c.settings.update { it.copy(own = it.own - o) } } }.padding(4.dp))
+                else Text(if (n > 0) tr("сегодня ×$n", "today ×$n") else tr("отметить", "mark"), style = T.smallB.copy(color = if (n > 0) C.sage else C.mute))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            app.caregotchi.ui.components.Field(name, { name = it.take(32) }, tr("Например: крем для рук", "E.g. hand cream"), Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Btn(tr("Добавить", "Add"), small = true, enabled = name.isNotBlank() && name.trim() !in d.s.own) {
+                val n = name.trim(); name = ""
+                scope.launch { c.settings.update { it.copy(own = it.own + n) } }
+            }
+        }
+        if (d.s.own.isNotEmpty()) Ghost(if (editing) tr("Готово", "Done") else tr("Изменить список", "Edit the list"), Modifier.fillMaxWidth().padding(top = 8.dp)) { editing = !editing }
+    }
+}
+
 @Composable
 fun CafSheet(d: Data, nav: Nav) {
     val c = LocalContext.current.container

@@ -161,8 +161,9 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
             val asleep = d.book.asleep
             val idle = Widget.frame(pet.species, stage, mood, asleep)
             val frame = if (act.frame >= 0) "pet_${pet.species}_${act.frame}" else idle
-            val small = if (act.frame >= 0 || mood == Mood.SICK || mood == Mood.BED || asleep) when (stage) { 0 -> .7f; 1 -> .85f; else -> 1f } else 1f
-            val size = w * (if (stage == 3) .4f else .36f) * small
+            // it grows with its stage (#33): a baby is smaller than a grown-up; a round kind is drawn a little smaller, as big as the fox looks
+            val grow = when (stage) { 0 -> .27f; 1 -> .31f; 2 -> .35f; else -> .39f }
+            val size = w * grow * PetSize.of(frame)
             val t = rememberInfiniteTransition(label = "bob")
             val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "k")
             val bob = if (BuildConfig.SHOTS || asleep) 0f else k
@@ -330,6 +331,12 @@ private fun Panel(d: Data, nav: Nav, onEat: () -> Unit, onWater: () -> Unit, onP
             Row(Modifier.lip(C.card2, lerpDark(C.card2)).clickable { nav.sheet = "caf" }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Art("drink_coffee", Modifier.size(30.dp)); Spacer(Modifier.width(4.dp))
                 Text(if (mg > 0) tr("$mg мг", "$mg mg") else tr("Кофе", "Coffee"), style = T.smallB.copy(color = if (mg > 400) C.bad else C.ink))
+            }
+            // your own kinds of care (#32): hand cream, breathing…
+            val own = d.book.marksOn(today()).count { it.kind == "own" }
+            Row(Modifier.lip(C.card2, lerpDark(C.card2)).clickable { nav.sheet = "own" }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Art("icon_star", Modifier.size(28.dp)); Spacer(Modifier.width(4.dp))
+                Text(if (own > 0) "$own" else tr("Своё", "Own"), style = T.smallB.copy(color = C.ink))
             }
             Row(Modifier.weight(1f).lip(C.badSoft, lerpDark(C.badSoft)).clickable { nav.sheet = "bad" }.padding(vertical = 9.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

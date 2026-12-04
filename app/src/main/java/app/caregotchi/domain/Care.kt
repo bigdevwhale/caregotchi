@@ -194,7 +194,8 @@ class Book(
         val sleeping = asleep
         val lastMeal = marks.filter { it.kind == "eat" }.maxByOrNull { it.at }
         val ref = if (sleeping) marks.filter { it.kind == "sleep" }.maxOf { it.at } else now
-        val eat = if (lastMeal == null) .3 else (1 - ((ref - lastMeal.at) / 3600_000.0 - 3) / 9).coerceIn(0.0, 1.0)
+        // full for an hour after a meal, hungry again in about seven (#30): four hours after breakfast it's under half
+        val eat = if (lastMeal == null) .3 else (1 - ((ref - lastMeal.at) / 3600_000.0 - 1) / 6).coerceIn(0.0, 1.0)
         val t = todayCare
         val span = (s.bedtime - s.wake).coerceAtLeast(60)
         val part = ((nowMin - s.wake).toDouble() / span).coerceIn(0.0, 1.0)
