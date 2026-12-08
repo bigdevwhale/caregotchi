@@ -87,7 +87,9 @@ fun MarkSheet(id: Long, d: Data, nav: Nav) {
             }
         }
         Text(tr("Когда", "When"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-        WhenPicker(m.at) { at -> m = m.copy(at = at, slot = if (m.kind == "pill" && m.slot >= 0) d.meds.firstOrNull { it.id == m.med }?.let { slotFor(it, minuteOf(at), dayOf(at)) } ?: m.slot else m.slot) }
+        // a dose moved in time stays the same dose (#34): only a day without it picks the nearest one; «Extra» stays extra
+        WhenPicker(m.at) { at -> m = m.copy(at = at, slot = if (m.kind == "pill" && m.slot >= 0) d.meds.firstOrNull { it.id == m.med }?.let { md ->
+            if (m.slot in md.timesOn(dayOf(at))) m.slot else slotFor(md, minuteOf(at), dayOf(at)).takeIf { it >= 0 } ?: md.timesOn(dayOf(at)).firstOrNull() } ?: m.slot else m.slot) }
         when (m.kind) {
             "eat" -> {
                 Spacer(Modifier.height(12.dp))
@@ -227,7 +229,13 @@ fun PeriodSheet(d: Data, nav: Nav) {
         }
         Spacer(Modifier.height(12.dp))
         if (now != null) {
-            Btn(tr("Закончились", "It ended"), Modifier.fillMaxWidth(), color = C.sage, ink = Color.White) { scope.launch { c.endAttack(now) }; close() }
+            // the last day may well have been yesterday, noted only this morning (#36)
+            Text(tr("Закончились – последний день был:", "It ended – the last day was:"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dayOf(now.start) < today()) Btn(tr("Вчера", "Yesterday"), Modifier.weight(1f), color = C.sage, ink = Color.White) {
+                    scope.launch { c.endAttack(now, maxOf(now.start, startOf(today() - 1) + 20 * 3_600_000L)) }; close() }
+                Btn(tr("Сегодня", "Today"), Modifier.weight(1f), color = C.sage, ink = Color.White) { scope.launch { c.endAttack(now) }; close() }
+            }
             Ghost(tr("Поправить даты", "Change the dates"), Modifier.fillMaxWidth().padding(top = 6.dp)) { close(); nav.push(Screen.AttackEdit(now.id)) }
         } else {
             Text(tr("Начались", "It began"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))

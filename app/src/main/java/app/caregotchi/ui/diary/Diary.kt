@@ -237,7 +237,12 @@ private fun PeriodPage(a: Attack, nav: Nav, upd: (Attack) -> Unit) {
             Text(tr("Последний день", "The last day"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
             app.caregotchi.ui.components.WhenPicker(a.end, dayOnly = true) { e -> upd(a.copy(end = maxOf(e, a.start))) }
             Ghost(tr("Нет, ещё идут", "No, still going"), Modifier.fillMaxWidth().padding(top = 8.dp)) { upd(a.copy(end = 0)) }
-        } else Btn(tr("Закончились сегодня", "Ended today"), Modifier.fillMaxWidth().padding(top = 14.dp), color = C.sage, ink = Color.White) { upd(a.copy(end = System.currentTimeMillis())) }
+        } else Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ended yesterday and noted this morning (#36)
+            val first = app.caregotchi.domain.dayOf(a.start); val now = app.caregotchi.domain.today()
+            if (first < now) Btn(tr("Закончились вчера", "Ended yesterday"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = maxOf(a.start, app.caregotchi.domain.startOf(now - 1) + 20 * 3_600_000L))) }
+            Btn(tr("Закончились сегодня", "Ended today"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = System.currentTimeMillis())) }
+        }
         Text(tr("Симптомы – голова, живот, бессонница – пишутся в «Мне плохо» отдельно. Сыщик сам свяжет их с днями цикла.",
             "Symptoms – head, stomach, sleeplessness – go in «I feel bad» on their own. The detective ties them to the cycle days."), style = T.tiny, modifier = Modifier.padding(top = 14.dp))
         Head("icon_letter", tr("Заметка", "Note"))

@@ -167,11 +167,23 @@ fun Sheets(d: Data, nav: Nav) {
             if (left.isEmpty() && d.activeMeds.none { it.asNeeded }) Text(tr("Лекарств пока нет. Добавьте их на подоконнике.", "No medicine yet. Add it on the windowsill."), style = T.small)
             left.forEach { (m, slot) ->
                 val done = todays.firstOrNull { it.med == m.id && it.slot == slot }
-                Row(Modifier.fillMaxWidth().clickable(enabled = done == null) { scope.launch { c.log("pill", med = m.id, slot = slot) } }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                // a dose long past (#34): taken on time and only noted now, or taken just now – two answers, not a guess
+                val missed = done == null && slot + 60 < d.book.nowMin
+                Row(Modifier.fillMaxWidth().clickable(enabled = done == null && !missed) { scope.launch { c.log("pill", med = m.id, slot = slot) } }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Art("pot_${m.herb}_1", Modifier.size(36.dp)); Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) { Text(m.name + if (m.dose.isNotBlank()) " · ${m.dose}" else "", style = T.bodyB.copy(color = if (done != null) C.mute else C.ink)); Text(hhmm(slot) + app.caregotchi.domain.doseNote(m, d.book.today).let { if (it.isEmpty()) "" else " · $it" } + app.caregotchi.domain.Plan.foodWord(m).let { if (it.isEmpty()) "" else " · $it" }, style = T.small) }
-                    Text(if (done != null) "✓ " + hhmm(minuteOf(done.at)) else tr("Принял{|а}", "Taken").let(::g), style = T.smallB.copy(color = if (done != null) C.mute else C.acc))
+                    if (missed) {
+                        Text(tr("в ${hhmm(slot)}", "at ${hhmm(slot)}"), style = T.smallB.copy(color = C.acc), modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.acc, RoundedCornerShape(50))
+                            .clickable { scope.launch { c.log("pill", med = m.id, slot = slot, at = app.caregotchi.domain.startOf(d.book.today) + slot * 60_000L) } }.padding(horizontal = 10.dp, vertical = 4.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("сейчас", "now"), style = T.smallB.copy(color = C.mute), modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.line, RoundedCornerShape(50))
+                            .clickable { scope.launch { c.log("pill", med = m.id, slot = slot) } }.padding(horizontal = 10.dp, vertical = 4.dp))
+                    } else Text(if (done != null) "✓ " + hhmm(minuteOf(done.at)) else tr("Принял{|а}", "Taken").let(::g), style = T.smallB.copy(color = if (done != null) C.mute else C.acc))
                 }
+            }
+            left.firstOrNull { (m, slot) -> todays.none { it.med == m.id && it.slot == slot } && slot + 60 < d.book.nowMin }?.let { (_, slot) ->
+                Text(tr("Забыли отметить? «в ${hhmm(slot)}» запишет таблетку на её время, «сейчас» – на текущее.",
+                    "Forgot to note it? «at ${hhmm(slot)}» puts the pill at its time, «now» at the current one."), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
             }
             d.activeMeds.filter { it.asNeeded }.forEach { m ->
                 // taken as needed can be taken again, but not by a double tap

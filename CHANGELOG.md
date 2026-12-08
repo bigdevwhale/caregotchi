@@ -6,6 +6,19 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.1] - 2026-12-08
+
+### Fixed
+- **A dose noted late (#34):** a dose more than an hour past offers two answers in «Medicine» – «at 8:00», taken on time and noted only now, or «now». A past cell of today's pill box goes on its own time. A mark moved in time stays the same dose: on the way from evening to morning it no longer slipped into «Extra», dropped out of the pill box and wilted its pot.
+- **The whole pill box (#35):** every dose time of the day is shown, not the first four; with many rows the cells get lower.
+- **The period's last day (#36):** «It ended – the last day was: Yesterday / Today», on the record's page too. It used to put today as the last day.
+
+<!-- tg
+Забытую утреннюю таблетку можно отметить «в 8:00» – она засчитается вовремя, а при правке времени больше не пропадает из таблетницы
+Таблетница показывает все приёмы дня, а не первые четыре
+Месячные можно закончить вчерашним днём, если отмечаете утром
+-->
+
 ## [1.6.0] - 2026-12-04
 
 ### Added

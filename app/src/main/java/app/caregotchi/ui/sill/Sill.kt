@@ -53,6 +53,7 @@ import app.caregotchi.ui.home.word
 import app.caregotchi.domain.g
 import app.caregotchi.domain.hhmm
 import app.caregotchi.domain.plural
+import app.caregotchi.domain.startOf
 import app.caregotchi.domain.today
 import app.caregotchi.domain.tr
 import app.caregotchi.domain.weekStart
@@ -130,13 +131,13 @@ private fun Plank(d: Data, meds: List<Med>, nav: Nav) {
         "Add your medicine – each grows here as a pot. The pet will remind you and cheer every pill."), style = T.small, modifier = Modifier.padding(top = 10.dp))
 }
 
-/** The week's pill box: a cell a scheduled time a day; open cells were taken. Today's cells can be tapped. */
+/** The week's pill box: a cell a scheduled time a day, every time (#35); open cells were taken. Today's cells can be tapped. */
 @Composable
 private fun Pillbox(d: Data) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     val monday = weekStart(today())
-    val times = d.activeMeds.filter { !it.asNeeded && it.from <= monday + 6 }.flatMap { m -> (0..6).flatMap { m.timesOn(monday + it) } }.distinct().sorted().take(4)
+    val times = d.activeMeds.filter { !it.asNeeded && it.from <= monday + 6 }.flatMap { m -> (0..6).flatMap { m.timesOn(monday + it) } }.distinct().sorted()
     var due = 0; var took = 0
     val lid = Brush.verticalGradient(listOf(Color(0xFFC9A8DC), Color(0xFFB38FCA)))
     Column(Modifier.padding(top = 18.dp).fillMaxWidth().shadow(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
@@ -159,10 +160,10 @@ private fun Pillbox(d: Data) {
                 val all = ms.isNotEmpty() && done >= ms.size
                 val past = day < today() || (day == today() && t + 60 < d.book.nowMin)
                 val closed = !all && !past
-                Box(Modifier.weight(1f).padding(2.dp).aspectRatio(1.4f).clip(RoundedCornerShape(7.dp))
+                Box(Modifier.weight(1f).padding(2.dp).aspectRatio(if (rows.size > 5) 2f else 1.4f).clip(RoundedCornerShape(7.dp))
                     .then(if (closed && ms.isNotEmpty()) Modifier.background(lid) else Modifier.background(if (!all && past && ms.isNotEmpty()) Color(0xFFF3D9D5) else Color(0xFFF6ECFA)))
                     .then(if (day == today()) Modifier.border(2.dp, C.honey, RoundedCornerShape(7.dp)) else Modifier)
-                    .clickable(enabled = day == today() && !all && ms.isNotEmpty()) { scope.launch { ms.forEach { m -> if (d.book.marksOn(day).none { it.kind == "pill" && it.med == m.id && it.slot == t }) c.log("pill", med = m.id, slot = t) } } },
+                    .clickable(enabled = day == today() && !all && ms.isNotEmpty()) { scope.launch { ms.forEach { m -> if (d.book.marksOn(day).none { it.kind == "pill" && it.med == m.id && it.slot == t }) c.log("pill", med = m.id, slot = t, at = if (t + 60 < d.book.nowMin) startOf(day) + t * 60_000L else System.currentTimeMillis()) } } },
                     contentAlignment = Alignment.Center) {
                     when {
                         ms.isEmpty() -> {}
