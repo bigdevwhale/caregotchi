@@ -73,6 +73,11 @@ fun ShopScreen(d: Data, nav: Nav) {
             // other rooms with the same layout (#25): bought things keep their places in each
             val items = when (tab) { 0 -> Shop.cozy.filter { it.id !in d.s.items }; 1 -> listOf(Shop.home) + Shop.rooms; 2 -> Shop.special; else -> Shop.cozy.filter { it.id in d.s.items } }
             if (tab == 1) Text(tr("Та же обстановка, другое настроение. Все вещи переезжают вместе с вами.", "The same layout, another mood. All your things move with you."), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
+            // things stand where you like (#37)
+            if (tab == 3 && items.isNotEmpty()) {
+                Text(tr("Вещи в дупле можно двигать: удержи палец на вещи и тащи куда хочешь.", "Things in the hollow can be moved: hold one and drag it anywhere."), style = T.small, modifier = Modifier.padding(bottom = 4.dp))
+                if (d.s.spots.isNotEmpty()) Ghost(tr("Вернуть всё на свои места", "Put everything back in its place"), Modifier.fillMaxWidth().padding(bottom = 8.dp), small = true) { scope.launch { c.unplaceAll() } }
+            }
             if (items.isEmpty()) Text(if (tab == 3) tr("Пока ничего не куплено.", "Nothing bought yet.") else tr("Всё уже куплено – дупло полное!", "All bought – the hollow is full!"), style = T.small, modifier = Modifier.padding(vertical = 18.dp))
             items.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -173,6 +173,7 @@ fun AttackPage(id: Long, d: Data, nav: Nav) {
     fun upd(x: Attack) { a = x; scope.launch { c.saveAttack(x) } }
     val kinds = Troubles.kinds(d.s)
     if (a.kind == app.caregotchi.domain.PERIOD) { PeriodPage(a, nav) { upd(it) }; return }
+    if (app.caregotchi.domain.isState(a.kind)) { PeriodPage(a, nav, app.caregotchi.domain.States.title(d.s, a.kind)) { upd(it) }; return }
     Page(Troubles.title(a.kind) + " · " + fmtDay(app.caregotchi.domain.dayOf(a.start)), { nav.pop() }) {
         Head("icon_${Troubles.of(a.kind).icon}", tr("Что это было", "What it was"))
         PicGrid(kinds, 4, gap = 6.dp) { k, mod -> PicTile("icon_${k.icon}", k.title, a.kind == k.id, mod, pic = 40.dp) { upd(a.copy(kind = k.id)) } }
@@ -225,25 +226,30 @@ fun AttackPage(id: Long, d: Data, nav: Nav) {
 
 /** The period's days: when it began and its last day (or that it still goes on), a note. */
 @Composable
-private fun PeriodPage(a: Attack, nav: Nav, upd: (Attack) -> Unit) {
+private fun PeriodPage(a: Attack, nav: Nav, state: String? = null, upd: (Attack) -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     val days = if (a.end > 0) app.caregotchi.domain.dayOf(a.end) - app.caregotchi.domain.dayOf(a.start) + 1 else 0
-    Page(Troubles.title(a.kind) + " · " + fmtDay(app.caregotchi.domain.dayOf(a.start)), { nav.pop() }) {
-        Head("icon_period", tr("Месячные", "Period"), if (a.end > 0) tr("$days ${app.caregotchi.domain.plural(days, "день", "дня", "дней")}", "$days days") else tr("ещё идут", "still going"))
-        Text(tr("Начались", "Began"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
+    // a long state (#38) has the same page: its days and a note
+    val st = state != null
+    Page((state ?: Troubles.title(a.kind)) + " · " + fmtDay(app.caregotchi.domain.dayOf(a.start)), { nav.pop() }) {
+        Head(if (st) "icon_thermo" else "icon_period", state ?: tr("Месячные", "Period"), if (a.end > 0) tr("$days ${app.caregotchi.domain.plural(days, "день", "дня", "дней")}", "$days days")
+            else if (st) tr("ещё идёт", "still on") else tr("ещё идут", "still going"))
+        Text(if (st) tr("Началось", "Began") else tr("Начались", "Began"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
         app.caregotchi.ui.components.WhenPicker(a.start, dayOnly = true) { st -> upd(a.copy(start = st, end = if (a.end > 0) maxOf(a.end, st) else 0)) }
         if (a.end > 0) {
             Text(tr("Последний день", "The last day"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
             app.caregotchi.ui.components.WhenPicker(a.end, dayOnly = true) { e -> upd(a.copy(end = maxOf(e, a.start))) }
-            Ghost(tr("Нет, ещё идут", "No, still going"), Modifier.fillMaxWidth().padding(top = 8.dp)) { upd(a.copy(end = 0)) }
+            Ghost(if (st) tr("Нет, ещё идёт", "No, still on") else tr("Нет, ещё идут", "No, still going"), Modifier.fillMaxWidth().padding(top = 8.dp)) { upd(a.copy(end = 0)) }
         } else Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // ended yesterday and noted this morning (#36)
             val first = app.caregotchi.domain.dayOf(a.start); val now = app.caregotchi.domain.today()
-            if (first < now) Btn(tr("Закончились вчера", "Ended yesterday"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = maxOf(a.start, app.caregotchi.domain.startOf(now - 1) + 20 * 3_600_000L))) }
-            Btn(tr("Закончились сегодня", "Ended today"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = System.currentTimeMillis())) }
+            if (first < now) Btn(if (st) tr("Закончилось вчера", "Ended yesterday") else tr("Закончились вчера", "Ended yesterday"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = maxOf(a.start, app.caregotchi.domain.startOf(now - 1) + 20 * 3_600_000L))) }
+            Btn(if (st) tr("Закончилось сегодня", "Ended today") else tr("Закончились сегодня", "Ended today"), Modifier.weight(1f), color = C.sage, ink = Color.White) { upd(a.copy(end = System.currentTimeMillis())) }
         }
-        Text(tr("Симптомы – голова, живот, бессонница – пишутся в «Мне плохо» отдельно. Сыщик сам свяжет их с днями цикла.",
+        if (st) Text(tr("Симптомы отмечаются раз в день в «Мне плохо» – и во время состояния, и в любой другой день.",
+            "Symptoms are ticked once a day in «I feel bad» – while it is on and on any other day."), style = T.tiny, modifier = Modifier.padding(top = 14.dp))
+        else Text(tr("Симптомы – голова, живот, бессонница – пишутся в «Мне плохо» отдельно. Сыщик сам свяжет их с днями цикла.",
             "Symptoms – head, stomach, sleeplessness – go in «I feel bad» on their own. The detective ties them to the cycle days."), style = T.tiny, modifier = Modifier.padding(top = 14.dp))
         Head("icon_letter", tr("Заметка", "Note"))
         Paper { PaperField(a.note, { upd(a.copy(note = it)) }, tr("Что ещё стоит запомнить", "Anything else worth remembering")) }

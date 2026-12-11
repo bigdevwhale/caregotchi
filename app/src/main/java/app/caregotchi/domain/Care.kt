@@ -32,7 +32,8 @@ data class Day(
     val slept: Double = -1.0,       // hours slept the night that ended this morning; -1 unknown
     val bedEarly: Boolean = false,  // went to bed between 20:00 and midnight
     val wokeEarly: Boolean = false, // up before 8
-    val wokeAt: Int = -1,           // minute of the day of the first wake-up mark; -1 none
+    val wokeAt: Int = -1,           // minute of the day the night ended (its last wake-up); -1 none
+    val breaks: Int = 0,            // times the night was broken: woke up and went back to sleep (#39)
     val moves: Int = 0,
     val moveMins: Int = 0,
     val caffeine: Int = 0,          // mg of caffeine that day
@@ -72,7 +73,7 @@ class Book(
     val nowMin = minuteOf(now)
     private val byDay: Map<Long, List<Mark>> = marks.groupBy { dayOf(it.at) }
     /** The bad spells; the period is kept apart – it is a state, not a spell. */
-    val spells: List<Attack> = attacks.filter { it.kind != PERIOD }
+    val spells: List<Attack> = attacks.filter { it.kind != PERIOD && !isState(it.kind) }
     /** Periods, the first first. */
     val periods: List<Attack> = attacks.filter { it.kind == PERIOD }.sortedBy { it.start }
     private val attacksByDay: Map<Long, List<Attack>> = spells.groupBy { dayOf(it.start) }
@@ -102,11 +103,47 @@ class Book(
         return if (day == today) t.filter { it <= nowMin } else t
     }
 
-    /** The sleep that ended on [day]: from the last «sleep» before the first «wake» of the day. */
-    private fun sleptOn(day: Long): Double {
-        val wake = byDay[day]?.filter { it.kind == "wake" }?.minByOrNull { it.at } ?: return -1.0
-        val bed = marks.filter { it.kind == "sleep" && it.at < wake.at && wake.at - it.at < 16 * 3600_000L }.maxByOrNull { it.at } ?: return -1.0
-        return (wake.at - bed.at) / 3600_000.0
+    /** The night that ended on [day], in pieces when it was broken (#39): every stretch of sleep is counted, the awake gaps are not. */
+    class Night(val pieces: List<Pair<Long, Long>>) {
+        val hours get() = pieces.sumOf { it.second - it.first } / 3600_000.0
+        val breaks get() = pieces.size - 1
+        val bed get() = pieces.first().first
+        val up get() = pieces.last().second
+    }
+
+    private val sleepWake by lazy { marks.filter { it.kind == "sleep" || it.kind == "wake" }.sortedBy { it.at } }
+
+    /**
+     * The night that ended on [day]: from the last «sleep» before the first «wake» of the day, then on through every
+     * «back to sleep» that came within three hours of waking, up to the wake-up before 2 p.m. A wake-up late in the
+     * evening before (after 6 p.m.) with sleep again soon after belongs to this night too.
+     */
+    fun night(day: Long): Night? {
+        val sw = sleepWake
+        val first = sw.indexOfFirst { it.kind == "wake" && dayOf(it.at) == day }.takeIf { it >= 0 } ?: return null
+        fun bedBefore(i: Int, limit: Long): Int = (i - 1 downTo 0).firstOrNull { sw[it].kind == "sleep" }?.takeIf { sw[i].at - sw[it].at < limit } ?: -1
+        val b0 = bedBefore(first, 16 * 3600_000L).takeIf { it >= 0 } ?: return null
+        val pieces = ArrayDeque<Pair<Long, Long>>()
+        pieces += sw[b0].at to sw[first].at
+        // back: woke late last evening, then slept again
+        var bed = b0
+        while (true) {
+            val w = (bed - 1 downTo 0).firstOrNull { sw[it].kind == "wake" } ?: break
+            if (sw[bed].at - sw[w].at > 3 * 3600_000L || dayOf(sw[w].at) != day - 1 || minuteOf(sw[w].at) < 18 * 60) break
+            val b = bedBefore(w, 8 * 3600_000L).takeIf { it >= 0 } ?: break
+            pieces.addFirst(sw[b].at to sw[w].at); bed = b
+        }
+        // on: woke in the night, slept again
+        var wake = first
+        val noon = java.time.LocalDate.ofEpochDay(day).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+        while (true) {
+            val b = (wake + 1 until sw.size).firstOrNull { sw[it].kind == "sleep" } ?: break
+            if (sw[b].at - sw[wake].at > 3 * 3600_000L) break
+            val w = (b + 1 until sw.size).firstOrNull { sw[it].kind == "wake" } ?: break
+            if (sw[w].at > noon || sw[w].at - sw[b].at > 12 * 3600_000L) break
+            pieces += sw[b].at to sw[w].at; wake = w
+        }
+        return Night(pieces.toList())
     }
 
     fun dayOfCare(day: Long): Day {
@@ -117,7 +154,8 @@ class Book(
         for (m in meds) due += dueOn(m, day).size
         val pills = ms.filter { it.kind == "pill" && it.slot >= 0 }.distinctBy { it.med to it.slot }
         val taken = min(pills.size, max(due, pills.size))
-        val slept = sleptOn(day)
+        val night = night(day)
+        val slept = night?.hours ?: -1.0
         val beds = ms.filter { it.kind == "sleep" }.map { minuteOf(it.at) }
         val plaid = day in s.plaidDays
         val att = attacksByDay[day].orEmpty()
@@ -140,8 +178,9 @@ class Book(
         return Day(day, meals = eats.size, breakfast = eats.any { it.sub == "breakfast" }, dinner = eats.any { it.sub == "dinner" },
             water = water, waterNoon = ms.count { it.kind == "water" && minuteOf(it.at) < 12 * 60 },
             due = due, taken = taken, onTime = pills.count { it.late <= 60 }, slept = slept,
-            bedEarly = beds.any { it in 20 * 60 until 24 * 60 }, wokeEarly = ms.any { it.kind == "wake" && minuteOf(it.at) < 8 * 60 },
-            wokeAt = ms.filter { it.kind == "wake" }.minOfOrNull { minuteOf(it.at) } ?: -1,
+            bedEarly = beds.any { it in 20 * 60 until 24 * 60 }, wokeEarly = night?.let { dayOf(it.up) == day && minuteOf(it.up) < 8 * 60 } ?: false,
+            wokeAt = night?.takeIf { dayOf(it.up) == day }?.let { minuteOf(it.up) } ?: ms.filter { it.kind == "wake" }.minOfOrNull { minuteOf(it.at) } ?: -1,
+            breaks = night?.breaks ?: 0,
             caffeine = ms.filter { it.kind == "caf" }.sumOf { it.mins }, lateCaffeine = ms.any { it.kind == "caf" && minuteOf(it.at) >= 16 * 60 },
             moves = moves.size, moveMins = moves.sumOf { it.mins }, wholesome = eats.count { it.q == 3 }, junk = eats.count { it.q == 1 },
             veg = eats.any { "veg" in it.tags || "fruit" in it.tags }, attacks = att.size, period = onPeriod(day), cycleDay = cycleDay(day), toNext = next?.let { (it - day).toInt() }?.takeIf { it <= 60 } ?: 0, plaid = plaid, marks = ms.size, painPill = painPill || att.any { a -> a.list(a.took).any { (it.toLongOrNull()?.let { id -> medById[id]?.pain } ?: 0) > 0 } },

@@ -77,6 +77,19 @@ object DemoSeed {
             attacks += Attack(start = at(st, 8 * 60 + rc.nextInt(120)), end = if (st < t - 5) at(st + 4, 21 * 60) else 0, kind = app.caregotchi.domain.PERIOD)
             attacks += Attack(start = at(st - 2, 60 + rc.nextInt(60)), end = at(st - 2, 5 * 60 + rc.nextInt(60)), kind = "insomnia", strength = 4 + rc.nextInt(3))
         }
+        // a broken night three days ago (#39): up at ten past three, back to sleep at a quarter to four
+        marks += Mark(at = at(t - 3, 3 * 60 + 10), kind = "wake"); marks += Mark(at = at(t - 3, 3 * 60 + 45), kind = "sleep")
+        // a long state (#38): an episode six weeks ago, and its symptoms back these three days
+        val dep = app.caregotchi.data.LongState("dep", if (ru) "Депрессивный эпизод" else "Depressive episode",
+            if (ru) listOf("Мало сил", "Туман в голове", "Апатия", "Нет аппетита", "Плохой сон") else listOf("Low energy", "Brain fog", "Apathy", "No appetite", "Poor sleep"))
+        attacks += Attack(start = at(t - 44, 10 * 60), end = at(t - 30, 20 * 60), kind = app.caregotchi.domain.STATE + dep.id)
+        val rs = Random(5)
+        for (day in (t - 46)..t) {
+            val inEp = day in (t - 44)..(t - 30)
+            if (!inEp && day < t - 2) continue
+            val sy = dep.symptoms.filter { rs.nextFloat() < if (inEp) .6f else .4f }.ifEmpty { listOf(dep.symptoms[0]) }
+            marks += Mark(at = at(day, 20 * 60), kind = app.caregotchi.domain.SYM, sub = dep.id, tags = sy.joinToString(","))
+        }
         if (awake && marks.filter { it.kind == "sleep" || it.kind == "wake" }.maxByOrNull { it.at }?.kind == "sleep")
             marks += Mark(at = now - 40 * 60_000L, kind = "wake")
         // pay for every mark as the app would have
@@ -95,7 +108,7 @@ object DemoSeed {
         c.settings.update { it.copy(onboarded = false, xp = xp, leaves = 248, leavesEver = 1240, items = setOf("lights", "painting", "plush", "lantern", "books"),
             badges = setOf("0", "4", "2", "14", "12", "5", "3"), eggsSeen = app.caregotchi.domain.Zoo.all.map { it.id }.toSet(), plaids = 2, plaidDays = setOf(t - 17),
             questDay = t, quests = Quests.deal(t, true), questsDone = emptySet(), chestWeek = weekStart(t) - 7,
-            remindBp = true, cycle = true, town = if (ru) "Москва" else "Moscow", lat = 55.75, lon = 37.62, guessed = true, clues = mapOf("f:sleep" to 1),
+            remindBp = true, cycle = true, town = if (ru) "Москва" else "Moscow", lat = 55.75, lon = 37.62, guessed = true, clues = mapOf("f:sleep" to 1), states = listOf(dep),
             outside = Outside(Weather.CLOUDY, 6.0, 1009.0, List(24) { 1009.0 - it * .4 }, now).json(), inbox = emptyList(), seen = setOf("level:$level")) }
         // what the history earned is already on the blanket: no windows on the first look
         repeat(4) { c.tick() }

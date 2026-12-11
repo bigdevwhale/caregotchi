@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -121,8 +123,17 @@ fun HomeScreen(d: Data, nav: Nav) {
             onPill = { nav.sheet = "pill" },
             onMove = { nav.sheet = "move" },
             onSleep = {
-                if (d.book.asleep) mark("wake", 6, tr("Доброе утро! Потягушки.", "Good morning! Big stretch."))
-                else mark("sleep", 8, tr("Спокойной ночи. Сворачиваюсь клубком.", "Good night. Curling up."))
+                val nowMin = app.caregotchi.domain.minuteOf(System.currentTimeMillis())
+                val lastWake = d.book.marks.filter { it.kind == "wake" }.maxOfOrNull { it.at } ?: 0L
+                when {
+                    // up in the middle of the night (#39): the night isn't over, it goes on when you lie down again
+                    d.book.asleep && (nowMin < d.s.wake - 90 || nowMin >= 22 * 60) -> mark("wake", 6,
+                        tr("Не спится? Когда снова ляжешь, нажми «Сон» – посчитаю все кусочки ночи.", "Can't sleep? Tap «Sleep» when you lie down again – I'll count every piece of the night."))
+                    d.book.asleep -> mark("wake", 6, tr("Доброе утро! Потягушки.", "Good morning! Big stretch."))
+                    System.currentTimeMillis() - lastWake < 3 * 3600_000L && (nowMin < d.s.wake - 30 || nowMin >= 22 * 60) -> mark("sleep", 8,
+                        tr("Досыпаем. Ночь сложится из кусочков.", "Back to sleep. The night will add up from its pieces."))
+                    else -> mark("sleep", 8, tr("Спокойной ночи. Сворачиваюсь клубком.", "Good night. Curling up."))
+                }
             })
     }
 }
@@ -134,15 +145,32 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
     BoxWithConstraints(modifier) {
         val w = maxWidth; val h = maxHeight
         Art(Shop.roomPic(s), Modifier.fillMaxSize(), ContentScale.FillBounds)
-        // the bought things, back to front
-        for (it in Shop.cozy.filter { it.id in s.items && it.id !in s.hidden }.sortedBy { it.y }) {
+        // the bought things, back to front; hold one and drag it anywhere (#37)
+        val c = LocalContext.current.container
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val wPx = constraints.maxWidth.toFloat(); val hPx = constraints.maxHeight.toFloat()
+        for (it in Shop.cozy.filter { it.id in s.items && it.id !in s.hidden }.sortedBy { Shop.spot(s, it).second }) androidx.compose.runtime.key(it.id) {
             // the height follows the picture's own shape: with the width alone a wide picture (the garland, #17) kept its
             // pixel height and was shrunk to a fifth of the room
             // the room's own pixel version (#25): the fine picture is for the shop
             val pic = "room_item_${it.id}"
             val id = app.caregotchi.ui.components.resId(pic)
             val ratio = if (id == 0) 1f else androidx.compose.ui.graphics.ImageBitmap.imageResource(id).let { b -> b.width.toFloat() / b.height }
-            Art(pic, Modifier.offset(w * it.x, h * it.y).width(w * it.w).aspectRatio(ratio))
+            val hFrac = it.w * wPx / ratio / hPx
+            val (x0, y0) = Shop.spot(s, it)
+            var drag by remember(it.id, x0, y0) { mutableStateOf<Pair<Float, Float>?>(null) }
+            var lifted by remember { mutableStateOf(false) }
+            val (x, y) = drag ?: (x0 to y0)
+            Art(pic, Modifier.offset(w * x, h * y).width(w * it.w).aspectRatio(ratio)
+                .graphicsLayer { if (lifted) { scaleX = 1.08f; scaleY = 1.08f; alpha = .9f } }
+                .pointerInput(it.id, x0, y0) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { _ -> haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); drag = x0 to y0; lifted = true },
+                        onDrag = { ch, d -> ch.consume(); val p = drag ?: (x0 to y0); drag = Shop.clamp(it, p.first + d.x / wPx, p.second + d.y / hPx, hFrac) },
+                        onDragEnd = { lifted = false; drag?.let { p -> c.scope.launch { c.place(it.id, p.first, p.second) } } },
+                        onDragCancel = { lifted = false; drag = null },
+                    )
+                })
         }
         // one pot a regular medicine on the sill
         val pots = d.activeMeds.filter { !it.asNeeded }.take(4)
@@ -194,6 +222,11 @@ fun talk(d: Data): String {
     val hr = hourOf(b.now)
     if (d.open != null) return tr("Я рядом. Отпустит – нажми «Отпустило».", "I'm here. When it eases, say so.")
     if (b.asleep) return tr("Хр-р… (спит)", "Zzz… (asleep)")
+    // a long state's symptoms several days running while it is off (#38): maybe it is back
+    app.caregotchi.domain.States.warning(b)?.let { (st, n) ->
+        return tr("Уже $n ${app.caregotchi.domain.plural(n.toLong(), "день", "дня", "дней")} подряд симптомы: «${st.name}». Проверь в «Мне плохо», не вернулось ли.",
+            "$n days running with symptoms of «${st.name}». Check in «I feel bad» whether it is back.")
+    }
     if (today() in s.plaidDays) return tr("Сегодня под пледом. Ничего не надо – просто отдыхай.", "A blanket day. Nothing to do – just rest.")
     when (b.health.mood) {
         Mood.SICK -> return tr("Апчхи. Два хороших дня – и я поправлюсь.", "Achoo. Two good days and I'll be well.")

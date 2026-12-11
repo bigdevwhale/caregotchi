@@ -115,6 +115,30 @@ object Report {
             if (bp.size > 40) line(tr("…и ещё ${bp.size - 40} измерений раньше.", "…and ${bp.size - 40} earlier readings."), grey)
             y += 8
         }
+        // long states (#38): their episodes and the symptoms day by day, to see their course
+        val S = app.caregotchi.domain.States
+        val states = d.s.states.filter { st -> S.episodes(d.book, st.id).any { S.last(d.book, it) >= from } || (from..to).any { S.symptoms(d.book, st.id, it).isNotEmpty() } }
+        if (states.isNotEmpty()) {
+            line(tr("Долгие состояния", "Long states"), h, 17f)
+            states.forEach { st ->
+                if (y > H - 90) newPage()
+                line(st.name, Paint(p).apply { typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) })
+                val eps = S.episodes(d.book, st.id).filter { S.last(d.book, it) >= from }
+                line(if (eps.isEmpty()) tr("Эпизодов за 90 дней не отмечено.", "No episodes marked in 90 days.") else tr("Эпизоды: ", "Episodes: ") + eps.joinToString("; ") { e ->
+                    val a = dayOf(e.start); val z = S.last(d.book, e)
+                    "${LocalDate.ofEpochDay(a)} – " + (if (e.end > 0) "${LocalDate.ofEpochDay(z)} (${z - a + 1} " + tr("дн.)", "d)") else tr("идёт (${z - a + 1} дн.)", "ongoing (${z - a + 1} d)")) })
+                val often = S.often(d.book, st.id, from..to)
+                if (often.isNotEmpty()) line(tr("Дней с симптомом: ", "Days with each symptom: ") + often.joinToString(", ") { "${it.first} ${it.second}" })
+                val days = (from..to).filter { S.symptoms(d.book, st.id, it).isNotEmpty() }.reversed()
+                days.take(60).forEach { day ->
+                    val ep = S.episodeOn(d.book, st.id, day)
+                    line("${LocalDate.ofEpochDay(day)}  ${(if (ep != null) tr("день ${day - dayOf(ep.start) + 1}", "day ${day - dayOf(ep.start) + 1}") else "–").padEnd(9)} ${S.symptoms(d.book, st.id, day).joinToString(", ")}", p, 13f)
+                }
+                if (days.size > 60) line(tr("…и ещё ${days.size - 60} дней раньше.", "…and ${days.size - 60} earlier days."), grey)
+                y += 6
+            }
+            y += 4
+        }
         line(tr("Приступы", "Spells"), h, 17f)
         line(tr("Дата       Время   Длит.      Сила  Что               Принято / помогло", "Date       Time    Length     Str.  What              Taken / helped"), grey)
         spells.reversed().forEach { a -> line(row(a, d), p, 13f) }

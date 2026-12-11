@@ -6,6 +6,21 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.7.0] - 2026-12-11
+
+### Added
+- **Long states (#38).** Set up a state that lasts days or weeks – a depressive episode, a flare-up – with your own symptoms (Settings → Health). It sits in «I feel bad» next to the period: switch it on and off, tick the day's symptoms, see two weeks at a glance. When its symptoms come three days running while it is off, the pet asks whether it is back. The doctor's PDF gets the episodes and the symptoms day by day.
+- **Move the furniture (#37).** Hold any bought thing in the hollow and drag it anywhere; it stays there. «Put everything back» is in the shop's «In the hollow» tab.
+
+### Fixed
+- **A broken night counts whole (#39).** Woke up in the night and went back to sleep: the sleep is all its pieces added up, not only the first one. The diary shows «woke 1 time in the night», and the pet has its own words for the night.
+
+<!-- tg
+В «Заботогочи» появились долгие состояния: депрессивный эпизод, обострение – со своими симптомами, как месячные. Если симптомы идут три дня подряд, питомец спросит, не вернулось ли состояние; в отчёте для врача – симптомы по дням.
+Мебель в дупле теперь можно двигать: удержи вещь и перетащи куда хочешь.
+Прерванный сон считается целиком: все кусочки ночи складываются.
+-->
+
 ## [1.6.1] - 2026-12-08
 
 ### Fixed

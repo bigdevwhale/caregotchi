@@ -55,6 +55,9 @@ data class Settings(
     val letterWeek: Long = 0,                    // the Monday of the last letter read
     val room: String = "",                       // the room the hollow looks like (#25): "" the first one, else a bought room_*
     val own: List<String> = emptyList(),         // your own kinds of care (#32), marked as «own» with the name
+    val states: List<LongState> = emptyList(),   // long states with their own symptoms (#38): a depressive episode, a flare-up
+    val stateHush: Map<String, Long> = emptyMap(), // state id → the day «no, it isn't back» was said to its warning
+    val spots: Map<String, String> = emptyMap(),  // bought thing → «x,y» where it was dragged to in the room (#37), as parts of the room
 ) {
     fun json(): JSONObject = JSONObject().apply {
         fun arr(c: Collection<Any>) = JSONArray(c.toList())
@@ -65,6 +68,7 @@ data class Settings(
         put("bedtime", bedtime); put("wake", wake); put("remindMeds", remindMeds); put("remindMeals", remindMeals); put("mealTimes", arr(mealTimes)); put("remindWater", remindWater); put("remindBed", remindBed); put("remindBp", remindBp); put("bpTimes", arr(bpTimes))
         put("reliefAsk", reliefAsk); put("pressureWarn", pressureWarn); put("cycle", cycle); put("kinds", arr(kinds))
         put("town", town); if (!lat.isNaN()) { put("lat", lat); put("lon", lon) }; put("guessed", guessed); put("outside", outside); put("warnedDay", warnedDay); put("letterWeek", letterWeek); put("room", room); put("own", arr(own))
+        put("states", JSONArray(states.map { it.json() })); put("stateHush", JSONObject(stateHush as Map<*, *>)); put("spots", JSONObject(spots as Map<*, *>))
     }
 
     companion object {
@@ -82,7 +86,26 @@ data class Settings(
                 remindMeds = j.optBoolean("remindMeds", true), remindMeals = j.optBoolean("remindMeals"), mealTimes = if (j.has("mealTimes")) list("mealTimes").mapNotNull { it.toIntOrNull() }.ifEmpty { d.mealTimes } else d.mealTimes, remindWater = j.optBoolean("remindWater"), remindBed = j.optBoolean("remindBed"), remindBp = j.optBoolean("remindBp"), bpTimes = if (j.has("bpTimes")) list("bpTimes").mapNotNull { it.toIntOrNull() } else d.bpTimes,
                 reliefAsk = j.optBoolean("reliefAsk", true), pressureWarn = j.optBoolean("pressureWarn", true), cycle = j.optBoolean("cycle"), kinds = list("kinds"),
                 town = j.optString("town"), lat = j.optDouble("lat", Double.NaN), lon = j.optDouble("lon", Double.NaN), guessed = j.optBoolean("guessed"), outside = j.optString("outside"),
-                warnedDay = j.optLong("warnedDay"), letterWeek = j.optLong("letterWeek"), room = j.optString("room"), own = list("own"))
+                warnedDay = j.optLong("warnedDay"), letterWeek = j.optLong("letterWeek"), room = j.optString("room"), own = list("own"),
+                states = j.optJSONArray("states")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(LongState::of) } } ?: emptyList(),
+                stateHush = j.optJSONObject("stateHush")?.let { o -> o.keys().asSequence().associateWith { o.optLong(it) } } ?: emptyMap(),
+                spots = j.optJSONObject("spots")?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap())
+        }
+    }
+}
+
+/**
+ * A long state that comes and goes for days or weeks (#38): a depressive episode, a flare-up of an illness. It is
+ * switched on and off like the period; while it is on – and on any other day too – its own [symptoms] are ticked once a
+ * day, so their course can be shown to a doctor, and a few days of them in a row while it is off bring a warning.
+ */
+data class LongState(val id: String, val name: String, val symptoms: List<String>) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("symptoms", JSONArray(symptoms))
+    companion object {
+        fun of(j: JSONObject): LongState? {
+            val id = j.optString("id").ifEmpty { return null }
+            val sy = j.optJSONArray("symptoms")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            return LongState(id, j.optString("name").ifEmpty { id }, sy)
         }
     }
 }

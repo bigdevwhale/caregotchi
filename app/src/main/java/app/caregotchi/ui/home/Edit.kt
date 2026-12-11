@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -261,5 +262,91 @@ fun PeriodSheet(d: Data, nav: Nav) {
         Text(tr("Каждый симптом пишется отдельно, со временем начала и конца. Через пару циклов сыщик покажет, в какие дни они приходят: до месячных, в первый день или во время.",
             "Each symptom is its own record, with a start and an end. After a couple of cycles the detective shows which days they come on: before the period, on its first day or during it."),
             style = T.tiny, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+/**
+ * A long state (#38): switched on and off like the period, and the symptoms of a day ticked on any day – while it is on,
+ * and before, so the pet can see it coming back. [day]: the day the symptoms are for (today unless opened from the diary).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StateSheet(id: String, day: Long, d: Data, nav: Nav) {
+    val c = LocalContext.current.container
+    val scope = c.scope
+    val close = { nav.sheet = null }
+    val b = d.book
+    val st = d.s.states.firstOrNull { it.id == id } ?: run { close(); return }
+    val now = app.caregotchi.domain.States.now(b, id)
+    val on = app.caregotchi.domain.States.episodeOn(b, id, day)
+    var ticked by remember(id, day) { mutableStateOf(app.caregotchi.domain.States.symptoms(b, id, day)) }
+    Sheet(close) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Art("icon_thermo", Modifier.size(56.dp)); Spacer(Modifier.width(10.dp))
+            Column {
+                Text(st.name, style = T.h2)
+                Text(when {
+                    now != null -> tr("Идёт · день ${today() - dayOf(now.start) + 1}", "On · day ${today() - dayOf(now.start) + 1}")
+                    else -> app.caregotchi.domain.States.episodes(b, id).lastOrNull()?.let { e -> tr("Сейчас нет · последний раз закончилось ${fmtDay(dayOf(e.end))}", "Off · last ended ${fmtDay(dayOf(e.end))}") }
+                        ?: tr("Сейчас нет", "Off now")
+                }, style = T.small)
+            }
+        }
+        // the warning: its symptoms several days running while it is off
+        val streak = app.caregotchi.domain.States.streak(b, st)
+        if (now == null && streak >= app.caregotchi.domain.States.WARN) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33D9A441)).padding(12.dp)) {
+                Text(tr("Симптомы уже $streak ${plural(streak.toLong(), "день", "дня", "дней")} подряд. Проверь, не вернулось ли состояние.",
+                    "Its symptoms $streak days in a row. Check whether it has come back."), style = T.bodyB)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn(tr("Да, началось", "Yes, it's back"), Modifier.weight(1f), small = true) {
+                        scope.launch { c.startState(id, startOf(today() - (streak - 1)) + 9 * 3_600_000L) } }
+                    Btn(tr("Нет", "No"), Modifier.weight(1f), color = C.card2, ink = C.ink, small = true) { scope.launch { c.hushState(id) } }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (now != null) {
+            Text(tr("Закончилось – последний день был:", "It ended – the last day was:"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dayOf(now.start) < today()) Btn(tr("Вчера", "Yesterday"), Modifier.weight(1f), color = C.sage, ink = Color.White) {
+                    scope.launch { c.endAttack(now, maxOf(now.start, startOf(today() - 1) + 20 * 3_600_000L)) } }
+                Btn(tr("Сегодня", "Today"), Modifier.weight(1f), color = C.sage, ink = Color.White) { scope.launch { c.endAttack(now) } }
+            }
+            Ghost(tr("Поправить даты", "Change the dates"), Modifier.fillMaxWidth().padding(top = 6.dp)) { close(); nav.push(Screen.AttackEdit(now.id)) }
+        } else {
+            Text(tr("Началось", "It began"), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to tr("Сегодня", "Today"), 1 to tr("Вчера", "Yesterday"), 2 to tr("Позавчера", "2 days ago")).forEach { (ago, l) ->
+                    Btn(l, Modifier.weight(1f), color = if (ago == 0) C.acc else C.card2, ink = if (ago == 0) C.accInk else C.ink, small = true) {
+                        scope.launch { c.startState(id, if (ago == 0) System.currentTimeMillis() else startOf(today() - ago) + 9 * 3600_000L) }
+                    }
+                }
+            }
+        }
+        Text((if (day == today()) tr("Симптомы сегодня", "Symptoms today") else tr("Симптомы · ${fmtDay(day)}", "Symptoms · ${fmtDay(day)}")) +
+            (if (on != null) tr(" · день ${day - dayOf(on.start) + 1}", " · day ${day - dayOf(on.start) + 1}") else ""), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        if (st.symptoms.isEmpty()) Text(tr("Симптомов пока нет – добавь их в настройках, в разделе «Здоровье».", "No symptoms yet – add them in the settings, under «Health»."), style = T.small)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            st.symptoms.forEach { sy -> Chip(sy, sy in ticked) {
+                ticked = if (sy in ticked) ticked - sy else ticked + sy
+                val t = ticked; scope.launch { c.setSymptoms(id, day, t) }
+            } }
+        }
+        // the last two weeks at a glance: a cell a day, darker with more symptoms, framed while it was on
+        val days = (day - 13)..day
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            days.forEach { x ->
+                val n = app.caregotchi.domain.States.symptoms(b, id, x).size
+                val ep = app.caregotchi.domain.States.episodeOn(b, id, x) != null
+                val f = if (st.symptoms.isEmpty()) 0f else (n / st.symptoms.size.toFloat()).coerceIn(0f, 1f)
+                Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(5.dp)).background(if (n == 0) C.card2 else Color(0xFFB0705F).copy(alpha = .25f + .75f * f))
+                    .border(if (ep) 2.dp else 0.dp, if (ep) C.bad else Color.Transparent, RoundedCornerShape(5.dp)))
+            }
+        }
+        Text(tr("Две недели: чем темнее, тем больше симптомов; в рамке – дни, когда состояние шло.", "Two weeks: the darker, the more symptoms; framed – the days it was on."),
+            style = T.tiny, modifier = Modifier.padding(top = 4.dp))
+        val often = app.caregotchi.domain.States.often(b, id, (day - 29)..day).take(3)
+        if (often.isNotEmpty()) Text(tr("Чаще всего за 30 дней: ", "Most often in 30 days: ") + often.joinToString(", ") { "${it.first} (${it.second})" },
+            style = T.small, modifier = Modifier.padding(top = 8.dp))
     }
 }

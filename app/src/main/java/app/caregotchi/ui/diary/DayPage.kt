@@ -156,7 +156,7 @@ private fun Rings(day: Long, d: Data) {
 private fun DayThread(day: Long, d: Data, nav: Nav) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
-    val events = d.book.marksOn(day).map { Event(it.at, markIcon(it), markText(it, d), mark = it) } +
+    val events = d.book.marksOn(day).filter { it.kind != app.caregotchi.domain.SYM }.map { Event(it.at, markIcon(it), markText(it, d), mark = it) } +
         d.book.attacksOn(day).map { a -> Event(a.start, "icon_${Troubles.of(a.kind).icon}", Troubles.title(a.kind) + (if (a.strength > 0) " · ${a.strength}/10" else "") +
             (if (a.end > a.start) " · " + dur(((a.end - a.start) / 1000).toInt()) else tr(" · идёт", " · ongoing")), spell = a) }
     Text(tr("Нить дня", "The day's thread"), style = T.h3, modifier = Modifier.padding(top = 20.dp))
@@ -165,6 +165,26 @@ private fun DayThread(day: Long, d: Data, nav: Nav) {
             verticalAlignment = Alignment.CenterVertically) {
             Art("icon_period", Modifier.size(22.dp)); Spacer(Modifier.width(6.dp))
             Text(tr("Месячные · день ${day - dayOf(p.start) + 1}", "Period · day ${day - dayOf(p.start) + 1}"), style = T.smallB)
+        }
+    }
+    // long states (#38): the episode's day and the symptoms ticked; a tap opens them for this day
+    d.s.states.forEach { st ->
+        val ep = app.caregotchi.domain.States.episodeOn(d.book, st.id, day)
+        val sy = app.caregotchi.domain.States.symptoms(d.book, st.id, day)
+        if (ep != null || sy.isNotEmpty()) Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x33B0705F)).clickable { nav.sheet = "state:${st.id}:$day" }
+            .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Art("icon_thermo", Modifier.size(22.dp)); Spacer(Modifier.width(6.dp))
+            Text(st.name + (if (ep != null) tr(" · день ${day - dayOf(ep.start) + 1}", " · day ${day - dayOf(ep.start) + 1}") else "") +
+                (if (sy.isNotEmpty()) " · " + sy.joinToString(", ") else ""), style = T.smallB)
+        }
+    }
+    // a broken night (#39): the sleep is the pieces added up
+    d.book.night(day)?.takeIf { it.breaks > 0 }?.let { n ->
+        Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Color(0x339C97D0)).padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Art("icon_sleep", Modifier.size(22.dp)); Spacer(Modifier.width(6.dp))
+            Text(tr("Сон ${fmt1(n.hours)} ч · прерывался ${n.breaks} ${app.caregotchi.domain.plural(n.breaks.toLong(), "раз", "раза", "раз")}",
+                "Slept ${fmt1(n.hours)} h · woke ${n.breaks} ${if (n.breaks == 1) "time" else "times"} in the night"), style = T.smallB)
         }
     }
     if (events.isEmpty()) Text(tr("Ни одной отметки.", "Not a single mark."), style = T.small, modifier = Modifier.padding(vertical = 10.dp))

@@ -222,6 +222,7 @@ private fun Section(id: String, d: Data, nav: Nav, back: () -> Unit) {
                     Field(kind, { kind = it }, tr("Например, «Колено»", "E.g. «Knee»"), Modifier.weight(1f))
                     Btn(tr("Добавить", "Add"), small = true, enabled = kind.isNotBlank()) { val k = kind.trim(); set { it.copy(kinds = (it.kinds + k).distinct()) }; kind = "" }
                 }
+                StatesEditor(s) { f -> set(f) }
             }
             "look" -> {
                 Text(tr("Тема", "Theme"), style = T.h3)
@@ -448,5 +449,41 @@ fun NotifyStatus(modifier: Modifier = Modifier, quiet: Boolean = false) {
                 Text(tr("Питомец не сможет напомнить о лекарствах. Нажмите, чтобы включить.", "The pet can't remind you of your medicine. Tap to turn them on."), style = T.small)
             }
         }
+    }
+}
+/**
+ * Long states (#38): a depressive episode, a flare-up – each with its own symptoms. They appear in «I feel bad» with an
+ * on/off switch like the period; the symptoms are ticked there once a day.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StatesEditor(s: app.caregotchi.data.Settings, set: ((app.caregotchi.data.Settings) -> app.caregotchi.data.Settings) -> Unit) {
+    Text(tr("Долгие состояния", "Long states"), style = T.h3, modifier = Modifier.padding(top = 20.dp))
+    Text(tr("То, что тянется днями и неделями: депрессивный эпизод, обострение. Включается и выключается в «Мне плохо», как месячные; симптомы отмечаются раз в день. Если симптомы идут несколько дней подряд, питомец спросит, не вернулось ли состояние.",
+        "What lasts days or weeks: a depressive episode, a flare-up. Switched on and off in «I feel bad» like the period; symptoms are ticked once a day. When they come several days running, the pet asks whether it is back."), style = T.tiny)
+    s.states.forEach { st ->
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(C.card2).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(st.name, style = T.bodyB, modifier = Modifier.weight(1f))
+                Text(tr("удалить", "delete"), style = T.smallB.copy(color = C.bad), modifier = Modifier.clickable { set { it.copy(states = it.states.filter { x -> x.id != st.id }) } }.padding(4.dp))
+            }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                st.symptoms.forEach { sy -> app.caregotchi.ui.components.Chip("$sy ✕", true) {
+                    set { it.copy(states = it.states.map { x -> if (x.id == st.id) x.copy(symptoms = x.symptoms - sy) else x }) } } }
+            }
+            var sym by remember(st.id) { mutableStateOf("") }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(sym, { sym = it }, tr("Симптом, например «Туман в голове»", "A symptom, e.g. «Brain fog»"), Modifier.weight(1f))
+                Btn(tr("Добавить", "Add"), small = true, enabled = sym.isNotBlank()) {
+                    val v = sym.trim(); set { it.copy(states = it.states.map { x -> if (x.id == st.id) x.copy(symptoms = (x.symptoms + v).distinct()) else x }) }; sym = "" }
+            }
+        }
+    }
+    var name by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(name, { name = it }, tr("Например, «Депрессивный эпизод»", "E.g. «Depressive episode»"), Modifier.weight(1f))
+        Btn(tr("Добавить", "Add"), small = true, enabled = name.isNotBlank()) {
+            val n = name.trim()
+            set { it.copy(states = it.states + app.caregotchi.data.LongState("s" + System.currentTimeMillis().toString(36), n, emptyList())) }; name = "" }
     }
 }

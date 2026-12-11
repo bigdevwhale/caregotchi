@@ -213,6 +213,13 @@ object Shop {
         Item("room_attic", "Чердак под звёздами", "Starry attic", 400, 8, icon = "room_attic"),
     )
     fun isRoom(id: String) = id == home.id || rooms.any { it.id == id }
+
+    /** Where a bought thing stands: where it was dragged to (#37), else its own place. */
+    fun spot(s: app.caregotchi.data.Settings, it: Item): Pair<Float, Float> =
+        s.spots[it.id]?.split(',')?.mapNotNull { v -> v.toFloatOrNull() }?.takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } ?: (it.x to it.y)
+    /** Keeps a dragged thing inside the room: at most a tenth of it may hang over an edge. */
+    fun clamp(it: Item, x: Float, y: Float, hFrac: Float): Pair<Float, Float> =
+        x.coerceIn(-it.w * .1f, 1f - it.w * .9f) to y.coerceIn(-hFrac * .1f, 1f - hFrac * .9f)
     /** The picture of the room the hollow looks like now. */
     fun roomPic(s: Settings) = rooms.firstOrNull { it.id == s.room && it.id in s.items }?.icon ?: "room_bg"
     val byId = (cozy + special + rooms + home).associateBy { it.id }

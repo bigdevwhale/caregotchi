@@ -18,6 +18,8 @@ import app.caregotchi.domain.Chest
 import app.caregotchi.domain.Gender
 import app.caregotchi.domain.Lang
 import app.caregotchi.domain.PERIOD
+import app.caregotchi.domain.STATE
+import app.caregotchi.domain.SYM
 import app.caregotchi.domain.Level
 import app.caregotchi.domain.Loot
 import app.caregotchi.domain.Pay
@@ -162,6 +164,23 @@ class AppContainer(context: Context) {
     /** The period began (today or on a day picked): a state for days, not a bad spell, so it neither pays nor counts as one. */
     suspend fun startPeriod(at: Long = System.currentTimeMillis()): Long = dao.insert(Attack(start = at, kind = PERIOD)).also { Widget.refresh(app) }
 
+    /** An episode of a long state began (#38): like the period, a state for days, not a bad spell. */
+    suspend fun startState(id: String, at: Long = System.currentTimeMillis()): Long =
+        dao.insert(Attack(start = at, kind = STATE + id)).also { settings.update { s -> s.copy(stateHush = s.stateHush - id) } }
+
+    /** The symptoms of state [id] on [day]: one record a day, replaced when they change, gone when none are left. */
+    suspend fun setSymptoms(id: String, day: Long, tags: List<String>) = lock.withLock {
+        val old = dao.markList().filter { it.kind == SYM && it.sub == id && dayOf(it.at) == day }
+        old.forEach { dao.deleteMark(it.id) }
+        if (tags.isNotEmpty()) {
+            val at = if (day == dayOf(System.currentTimeMillis())) System.currentTimeMillis() else startOf(day) + 20 * 3_600_000L
+            dao.insert(Mark(at = at, kind = SYM, sub = id, tags = tags.joinToString(",")))
+        }
+    }
+
+    /** «No, it isn't back»: the warning keeps quiet until the symptoms stop and come again. */
+    suspend fun hushState(id: String) = settings.update { it.copy(stateHush = it.stateHush + (id to dayOf(System.currentTimeMillis()))) }
+
     /** Own meal times: medicine tied to meals follows them. [remap] says where each old meal went (-1 when removed). */
     suspend fun setMealTimes(times: List<Int>, remap: (Int) -> Int = { it }) {
         settings.update { it.copy(mealTimes = times) }
@@ -225,6 +244,9 @@ class AppContainer(context: Context) {
 
     /** Moves into a room already bought, or back into the first one (#25). */
     suspend fun moveTo(id: String) = settings.update { it.copy(room = if (id == Shop.home.id || id !in it.items) "" else id) }
+    /** A thing dragged to a new place in the room (#37); null puts every thing back where it stood. */
+    suspend fun place(id: String, x: Float, y: Float) = settings.update { it.copy(spots = it.spots + (id to "%.4f,%.4f".format(java.util.Locale.ROOT, x, y))) }
+    suspend fun unplaceAll() = settings.update { it.copy(spots = emptyMap()) }
     suspend fun toggleItem(id: String) = settings.update { it.copy(hidden = if (id in it.hidden) it.hidden - id else it.hidden + id) }
     suspend fun clue(id: String, v: Int) { settings.update { it.copy(clues = it.clues + (id to v)) }; if (v > 0) { gain(5, 5); rewards.tryEmit(Reward(5, 5)) } }
     suspend fun setHome(p: Pet) { dao.updatePets(dao.petList().map { it.copy(home = it.id == p.id) }); Widget.refresh(app) }

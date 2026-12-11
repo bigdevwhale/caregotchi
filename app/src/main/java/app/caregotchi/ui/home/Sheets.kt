@@ -128,6 +128,7 @@ fun Sheets(d: Data, nav: Nav) {
         }
         sheet == "bp" -> BpSheet(d, nav)
         sheet == "period" -> PeriodSheet(d, nav)
+        sheet.startsWith("state:") -> sheet.drop(6).split(':').let { p -> StateSheet(p[0], p.getOrNull(1)?.toLongOrNull() ?: today(), d, nav) }
         sheet.startsWith("mark:") -> MarkSheet(sheet.drop(5).toLongOrNull() ?: 0, d, nav)
         sheet.startsWith("add:") -> AddSheet(sheet.drop(4).toLongOrNull() ?: today(), d, nav)
         sheet == "caf" -> CafSheet(d, nav)
@@ -229,6 +230,25 @@ fun Sheets(d: Data, nav: Nav) {
                     Column(Modifier.weight(1f)) {
                         Text(if (p != null) tr("Месячные · день ${today() - app.caregotchi.domain.dayOf(p.start) + 1}", "Period · day ${today() - app.caregotchi.domain.dayOf(p.start) + 1}") else tr("Месячные", "Period"), style = T.bodyB)
                         Text(if (p != null) tr("Закончились? И что беспокоит сегодня", "Over? And what bothers you today") else tr("Не приступ, а состояние: начало, конец и симптомы отдельно", "Not a spell but a state: the start, the end and symptoms apart"), style = T.small)
+                    }
+                }
+            }
+            // long states (#38): on and off like the period, with their own symptoms of the day
+            d.s.states.forEach { st ->
+                val on = app.caregotchi.domain.States.now(d.book, st.id)
+                val streak = app.caregotchi.domain.States.streak(d.book, st)
+                val sy = app.caregotchi.domain.States.symptoms(d.book, st.id, today())
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color(if (streak >= app.caregotchi.domain.States.WARN) 0x33D9A441 else 0x22B0705F))
+                    .border(1.dp, Color(0x55B0705F), RoundedCornerShape(16.dp)).clickable { nav.sheet = "state:${st.id}" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Art("icon_thermo", Modifier.size(40.dp)); Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(st.name + if (on != null) tr(" · день ${today() - app.caregotchi.domain.dayOf(on.start) + 1}", " · day ${today() - app.caregotchi.domain.dayOf(on.start) + 1}") else "", style = T.bodyB)
+                        Text(when {
+                            on == null && streak >= app.caregotchi.domain.States.WARN -> tr("Симптомы $streak ${app.caregotchi.domain.plural(streak.toLong(), "день", "дня", "дней")} подряд – не вернулось ли?", "Symptoms $streak days running – is it back?")
+                            sy.isNotEmpty() -> tr("Сегодня: ", "Today: ") + sy.joinToString(", ")
+                            on != null -> tr("Отметь симптомы сегодня или конец", "Tick today's symptoms or the end")
+                            else -> tr("Сейчас нет · отметить начало или симптомы", "Off · mark the start or symptoms")
+                        }, style = T.small)
                     }
                 }
             }
