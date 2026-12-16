@@ -223,7 +223,9 @@ class AppContainer(context: Context) {
             }
             "chest" -> { settings.update { st -> st.copy(leaves = st.leaves - it.price) }; val l = Chest.roll(settings.now(), Level.of(s.xp).first); give(l); settings.update { st -> st.copy(inbox = st.inbox + "loot:${l.leaves}:${l.item.orEmpty()}:${l.plaid}") } }
             // a bought room is moved into at once (#25)
-            else -> settings.update { st -> st.copy(leaves = st.leaves - it.price, items = st.items + id, room = if (Shop.isRoom(id)) id else st.room) }
+            // a view goes into the window and a coat onto the pet at once (#40)
+            else -> settings.update { st -> st.copy(leaves = st.leaves - it.price, items = st.items + id, room = if (Shop.isRoom(id)) id else st.room,
+                view = if (Shop.isView(id)) id else st.view, coat = if (Shop.isCoat(id)) id else st.coat) }
         }
         settle(); true
     }
@@ -247,6 +249,12 @@ class AppContainer(context: Context) {
     /** A thing dragged to a new place in the room (#37); null puts every thing back where it stood. */
     suspend fun place(id: String, x: Float, y: Float) = settings.update { it.copy(spots = it.spots + (id to "%.4f,%.4f".format(java.util.Locale.ROOT, x, y))) }
     suspend fun unplaceAll() = settings.update { it.copy(spots = emptyMap()) }
+    /** Puts a bought view in the window or a coat on the pet; "" brings back the room's sky or the pet's own colours (#40). */
+    suspend fun wearView(id: String) = settings.update { it.copy(view = if (id in it.items) id else "") }
+    suspend fun wearCoat(id: String) = settings.update { it.copy(coat = if (id in it.items) id else "") }
+    /** Every bought thing into the cupboard, for an empty hollow (#40). */
+    suspend fun hideAll() = settings.update { it.copy(hidden = it.hidden + Shop.cozy.map { c -> c.id }.filter { c -> c in it.items }) }
+
     suspend fun toggleItem(id: String) = settings.update { it.copy(hidden = if (id in it.hidden) it.hidden - id else it.hidden + id) }
     suspend fun clue(id: String, v: Int) { settings.update { it.copy(clues = it.clues + (id to v)) }; if (v > 0) { gain(5, 5); rewards.tryEmit(Reward(5, 5)) } }
     suspend fun setHome(p: Pet) { dao.updatePets(dao.petList().map { it.copy(home = it.id == p.id) }); Widget.refresh(app) }

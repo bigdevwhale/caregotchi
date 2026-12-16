@@ -242,6 +242,24 @@ for _k, _m in ROOMS.items():
     OTHER[_k] = ROOM_LAYOUT.format(mood=_m)
 
 
+# #40: views for the round window.
+VIEWS = [
+    "a calm sea at sunset with a small white sailboat on the horizon and a few soft clouds",
+    "snowy mountains above a still blue lake with fir trees on the shore, clear day sky",
+    "a green meadow with sunflowers and a small wooden windmill on a hill, blue summer sky",
+    "an autumn forest of orange and red trees under a pale sky",
+    "a cherry orchard in full pink bloom under a soft blue spring sky",
+    "green northern lights over snowy fir trees under a dark starry night sky",
+]
+OTHER["views"] = ("""Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: six landscape views for the round window of a cozy self-care tamagotchi app (a pet lives in a hollow of an old tree).
+""" + STYLE + """
+Layout: 3 columns x 2 rows of equal SQUARE tiles. Each tile is a complete landscape that fills the WHOLE tile edge to edge (no frame, no window, no border inside the tile). The tiles are separated by thin gutters of flat solid pure magenta (#FF00FF), and the outer margin is the same magenta. No text, no letters, no people, no animals.
+Views in order (left to right, top to bottom):
+""" + "\n".join(f"{i + 1} {t}" for i, t in enumerate(VIEWS)))
+
+
 def image_of(output):
     m = re.search(r"session id:\s*([0-9a-f-]+)", output)
     if not m:

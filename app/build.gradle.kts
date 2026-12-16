@@ -29,6 +29,8 @@ android {
         buildConfigField("String", "DEMO_LANG", "\"${(project.findProperty("demolang") as String?).orEmpty()}\"")
         // Screenshots want a still screen: the pet stands still.
         buildConfigField("boolean", "SHOTS", project.hasProperty("shots").toString())
+        // `-Pleaves=N` with -Pdemo: the demo starts with that many leaves, to try the whole shop
+        buildConfigField("int", "DEMO_LEAVES", ((project.findProperty("leaves") as String?)?.toIntOrNull() ?: 248).toString())
                 if (demo) applicationIdSuffix = ".demo"
     }
 

@@ -239,7 +239,11 @@ class Book(
         val span = (s.bedtime - s.wake).coerceAtLeast(60)
         val part = ((nowMin - s.wake).toDouble() / span).coerceIn(0.0, 1.0)
         val expected = max(1.0, s.waterGoal * part)
-        val water = (t.water / expected).coerceIn(0.0, 1.0)
+        // after midnight and before the morning the night still belongs to the evening (#41): yesterday's water counts
+        // with whatever was drunk since, against the whole day's goal, so a glass at 23:55 is not lost at 00:00
+        val woke = byDay[today].orEmpty().any { it.kind == "wake" }
+        val water = (if (nowMin < s.wake && !woke) ((care(today - 1)?.water ?: 0) + t.water) / s.waterGoal.coerceAtLeast(1).toDouble()
+            else t.water / expected).coerceIn(0.0, 1.0)
         val pill = if (t.due == 0) 1.0 else (t.taken / t.due.toDouble()).coerceIn(0.0, 1.0)
         val last = care(today)?.slept ?: -1.0
         var sleep = if (last >= 0) (last / s.sleepGoal).coerceIn(0.0, 1.0) else .6

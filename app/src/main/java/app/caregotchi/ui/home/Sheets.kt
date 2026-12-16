@@ -127,6 +127,17 @@ fun Sheets(d: Data, nav: Nav) {
             }
         }
         sheet == "bp" -> BpSheet(d, nav)
+        // a thing in the hollow tapped (#40)
+        sheet.startsWith("item:") -> {
+            val it = app.caregotchi.domain.Shop.byId[sheet.drop(5)] ?: return
+            Sheet(close) {
+                Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Art(it.picture, Modifier.size(110.dp)) }
+                Text(it.title, style = T.h2, modifier = Modifier.padding(top = 6.dp))
+                Text(tr("Чтобы подвинуть, удержи вещь пальцем и тащи. А если мешает – убери в чулан, вернуть можно в лавке, на вкладке «В дупле».",
+                    "To move it, hold it and drag. If it's in the way, put it in the cupboard – it comes back from the shop, «In the hollow» tab."), style = T.small)
+                Ghost(tr("Убрать в чулан", "Put it away"), Modifier.fillMaxWidth().padding(top = 14.dp)) { scope.launch { c.toggleItem(it.id) }; close() }
+            }
+        }
         sheet == "period" -> PeriodSheet(d, nav)
         sheet.startsWith("state:") -> sheet.drop(6).split(':').let { p -> StateSheet(p[0], p.getOrNull(1)?.toLongOrNull() ?: today(), d, nav) }
         sheet.startsWith("mark:") -> MarkSheet(sheet.drop(5).toLongOrNull() ?: 0, d, nav)

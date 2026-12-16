@@ -83,6 +83,11 @@ class RenderScreens {
         listOf("day", "goals", "remind", "health", "look", "weather", "backup", "doctor").forEachIndexed { k, sec ->
             app.caregotchi.ui.home.Start0.section = sec; Start.tab = 2; Start.open = "settings"; rule.runOnUiThread { i = 200 + k }; shot("19-set-$sec")
         }
+        // #40: a view in the window and a coat; then night, the pet asleep in its bed
+        runBlocking { c.settings.update { it.copy(items = it.items + "view_cherry" + "coat_mint", view = "view_cherry", coat = "coat_mint") } }
+        Start.tab = 2; Start.open = null; rule.runOnUiThread { i = 300 }; shot("40-view")
+        runBlocking { c.settings.update { it.copy(view = "view_aurora", items = it.items + "view_aurora", coat = "") }; c.dao.insert(app.caregotchi.data.Mark(at = System.currentTimeMillis() - 60_000, kind = "sleep")) }
+        Start.open = null; rule.runOnUiThread { i = 302 }; shot("42-bed")
         rule.runOnUiThread { i = 500 }; shot("0-onboarding")
     }
 }

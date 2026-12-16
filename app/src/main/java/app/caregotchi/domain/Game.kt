@@ -214,6 +214,27 @@ object Shop {
     )
     fun isRoom(id: String) = id == home.id || rooms.any { it.id == id }
 
+    /** Views for the round window (#40): a painted landscape with a little life in it (clouds, stars, petals…). */
+    val views = listOf(
+        Item("view_sea", "Море на закате", "Sea at sunset", 120, 1, icon = "view_sea"),
+        Item("view_mountains", "Горы и озеро", "Mountains and a lake", 120, 2, icon = "view_mountains"),
+        Item("view_meadow", "Луг с мельницей", "Meadow and a windmill", 140, 3, icon = "view_meadow"),
+        Item("view_autumn", "Осенний лес", "Autumn forest", 140, 4, icon = "view_autumn"),
+        Item("view_cherry", "Цветущий сад", "Orchard in bloom", 160, 5, icon = "view_cherry"),
+        Item("view_aurora", "Северное сияние", "Northern lights", 200, 7, icon = "view_aurora"),
+    )
+    /** Colourings for the pet (#40): the same pet in other colours. */
+    val coats = listOf(
+        Item("coat_moon", "Лунный окрас", "Moonlight coat", 150, 2),
+        Item("coat_mint", "Мятный окрас", "Mint coat", 150, 3),
+        Item("coat_lilac", "Сиреневый окрас", "Lilac coat", 180, 4),
+        Item("coat_caramel", "Карамельный окрас", "Caramel coat", 180, 5),
+        Item("coat_rose", "Розовый окрас", "Rose coat", 220, 7),
+        Item("coat_snow", "Снежный окрас", "Snow coat", 260, 9),
+    )
+    fun isView(id: String) = views.any { it.id == id }
+    fun isCoat(id: String) = coats.any { it.id == id }
+
     /** Where a bought thing stands: where it was dragged to (#37), else its own place. */
     fun spot(s: app.caregotchi.data.Settings, it: Item): Pair<Float, Float> =
         s.spots[it.id]?.split(',')?.mapNotNull { v -> v.toFloatOrNull() }?.takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } ?: (it.x to it.y)
@@ -222,7 +243,7 @@ object Shop {
         x.coerceIn(-it.w * .1f, 1f - it.w * .9f) to y.coerceIn(-hFrac * .1f, 1f - hFrac * .9f)
     /** The picture of the room the hollow looks like now. */
     fun roomPic(s: Settings) = rooms.firstOrNull { it.id == s.room && it.id in s.items }?.icon ?: "room_bg"
-    val byId = (cozy + special + rooms + home).associateBy { it.id }
+    val byId = (cozy + special + rooms + home + views + coats).associateBy { it.id }
 }
 
 /** What a weekly chest gives. */

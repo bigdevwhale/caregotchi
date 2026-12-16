@@ -58,6 +58,8 @@ data class Settings(
     val states: List<LongState> = emptyList(),   // long states with their own symptoms (#38): a depressive episode, a flare-up
     val stateHush: Map<String, Long> = emptyMap(), // state id → the day «no, it isn't back» was said to its warning
     val spots: Map<String, String> = emptyMap(),  // bought thing → «x,y» where it was dragged to in the room (#37), as parts of the room
+    val view: String = "",                       // the bought view in the round window (#40), "" the room's own sky
+    val coat: String = "",                       // the pet's bought colouring (#40), "" its own colours
 ) {
     fun json(): JSONObject = JSONObject().apply {
         fun arr(c: Collection<Any>) = JSONArray(c.toList())
@@ -69,6 +71,7 @@ data class Settings(
         put("reliefAsk", reliefAsk); put("pressureWarn", pressureWarn); put("cycle", cycle); put("kinds", arr(kinds))
         put("town", town); if (!lat.isNaN()) { put("lat", lat); put("lon", lon) }; put("guessed", guessed); put("outside", outside); put("warnedDay", warnedDay); put("letterWeek", letterWeek); put("room", room); put("own", arr(own))
         put("states", JSONArray(states.map { it.json() })); put("stateHush", JSONObject(stateHush as Map<*, *>)); put("spots", JSONObject(spots as Map<*, *>))
+        put("view", view); put("coat", coat)
     }
 
     companion object {
@@ -89,7 +92,8 @@ data class Settings(
                 warnedDay = j.optLong("warnedDay"), letterWeek = j.optLong("letterWeek"), room = j.optString("room"), own = list("own"),
                 states = j.optJSONArray("states")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(LongState::of) } } ?: emptyList(),
                 stateHush = j.optJSONObject("stateHush")?.let { o -> o.keys().asSequence().associateWith { o.optLong(it) } } ?: emptyMap(),
-                spots = j.optJSONObject("spots")?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap())
+                spots = j.optJSONObject("spots")?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } } ?: emptyMap(),
+                view = j.optString("view"), coat = j.optString("coat"))
         }
     }
 }

@@ -6,6 +6,26 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.8.0] - 2026-12-16
+
+### Added
+- **The view from the window (#40).** Six painted landscapes for the round window in the shop (Rooms tab): sea at sunset with glints on the water, mountains and a lake, a meadow with a windmill, an autumn forest with falling leaves, an orchard in bloom with falling petals, northern lights with twinkling stars. Clouds drift over the day views.
+- **The pet's colours (#40).** Six coats in the shop (Special tab): moonlight, mint, lilac, caramel, rose, snow. Its own colours come back any time.
+- **The bed is slept in (#40).** At night the pet sleeps in its bed under the quilt, not on the rug.
+- **Badges on the quilt (#40).** Earned badges are sewn onto the bed's quilt.
+
+### Changed
+- **Fewer things, if you like (#40).** Tap a thing in the hollow to see how to move it or put it in the cupboard; the shop's «In the hollow» tab can put everything away at once.
+
+### Fixed
+- **Water at midnight (#41).** A glass drunk at 23:55 no longer vanishes at 00:00: until the morning the night still counts with the evening's water. A new day of water begins when the pet wakes up.
+
+<!-- tg
+В «Заботогочи» в лавке появились виды для круглого окна: море, горы, сад в цвету, северное сияние – с облаками, лепестками и звёздами. Ещё там можно купить новые окрасы для питомца.
+Ночью питомец теперь спит в кроватке под одеялом, а на одеяле видны ваши нашивки.
+Вещи можно убрать из дупла прямо нажатием. И вода больше не обнуляется в полночь.
+-->
+
 ## [1.7.0] - 2026-12-11
 
 ### Added

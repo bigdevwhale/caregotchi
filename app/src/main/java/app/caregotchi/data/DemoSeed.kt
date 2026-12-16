@@ -105,7 +105,7 @@ object DemoSeed {
         c.dao.insert(Pet(species = "bunny", name = if (ru) "Овсянка" else "Oatmeal", found = from + 40, hatched = from + 42, xp = 130))
         c.dao.insert(Pet(species = "owl", name = if (ru) "Угу" else "Hoot", found = t, hatched = 0))
         val level = Level.of(xp).first
-        c.settings.update { it.copy(onboarded = false, xp = xp, leaves = 248, leavesEver = 1240, items = setOf("lights", "painting", "plush", "lantern", "books"),
+        c.settings.update { it.copy(onboarded = false, xp = xp, leaves = app.caregotchi.BuildConfig.DEMO_LEAVES, leavesEver = maxOf(1240, app.caregotchi.BuildConfig.DEMO_LEAVES), items = setOf("lights", "painting", "plush", "lantern", "books"),
             badges = setOf("0", "4", "2", "14", "12", "5", "3"), eggsSeen = app.caregotchi.domain.Zoo.all.map { it.id }.toSet(), plaids = 2, plaidDays = setOf(t - 17),
             questDay = t, quests = Quests.deal(t, true), questsDone = emptySet(), chestWeek = weekStart(t) - 7,
             remindBp = true, cycle = true, town = if (ru) "Москва" else "Moscow", lat = 55.75, lon = 37.62, guessed = true, clues = mapOf("f:sleep" to 1), states = listOf(dep),

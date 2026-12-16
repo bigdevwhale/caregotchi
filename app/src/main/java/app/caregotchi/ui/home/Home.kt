@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -145,6 +146,8 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
     BoxWithConstraints(modifier) {
         val w = maxWidth; val h = maxHeight
         Art(Shop.roomPic(s), Modifier.fillMaxSize(), ContentScale.FillBounds)
+        // a bought view in the round window (#40)
+        if (s.view.isNotEmpty() && s.view in s.items) WindowView(s.view, w, h)
         // the bought things, back to front; hold one and drag it anywhere (#37)
         val c = LocalContext.current.container
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -163,6 +166,8 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
             val (x, y) = drag ?: (x0 to y0)
             Art(pic, Modifier.offset(w * x, h * y).width(w * it.w).aspectRatio(ratio)
                 .graphicsLayer { if (lifted) { scaleX = 1.08f; scaleY = 1.08f; alpha = .9f } }
+                // a tap tells what it is and lets it go to the cupboard (#40)
+                .pointerInput(it.id) { detectTapGestures { _ -> nav.sheet = "item:${it.id}" } }
                 .pointerInput(it.id, x0, y0) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { _ -> haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); drag = x0 to y0; lifted = true },
@@ -181,6 +186,8 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
         val hr = hourOf(d.book.now)
         val night = when (hr) { in 21..23, in 0..5 -> .38f; 20, 6 -> .2f; else -> 0f }
         if (night > 0) Box(Modifier.fillMaxSize().background(Color(0xFF0D1430).copy(alpha = night)))
+        // the badges sewn onto the quilt (#40)
+        QuiltBadges(s, w, h)
         // the pet on the rug
         val pet = d.pet
         val mood = d.book.health.mood
@@ -191,15 +198,23 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
             val frame = if (act.frame >= 0) "pet_${pet.species}_${act.frame}" else idle
             // it grows with its stage (#33): a baby is smaller than a grown-up; a round kind is drawn a little smaller, as big as the fox looks
             val grow = when (stage) { 0 -> .27f; 1 -> .31f; 2 -> .35f; else -> .39f }
-            val size = w * grow * PetSize.of(frame)
+            // at night it sleeps in its bed under the quilt, not on the rug (#40)
+            val inBed = asleep && act.frame < 0
+            val size = if (inBed) w * .17f else w * grow * PetSize.of(frame)
             val t = rememberInfiniteTransition(label = "bob")
             val k by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "k")
             val bob = if (BuildConfig.SHOTS || asleep) 0f else k
-            Art(frame, Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size).size(size)
+            if (inBed) {
+                Art(frame, Modifier.offset(w * .875f - size / 2, h * .50f - size).size(size).tap { nav.push(Screen.PetInfo(pet.id)) }, tint = coatFilter(s.coat))
+                Quilt(s, w, h)
+                Text(tr("Хр-р…", "Zzz…"), style = T.smallB.copy(color = C.inkPaper), modifier = Modifier.offset(w * .72f, h * .50f - size - 30.dp)
+                    .shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(C.paper).padding(horizontal = 10.dp, vertical = 6.dp))
+            } else Art(frame, Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size).size(size)
                 .graphicsLayer { scaleX = 1f + .03f * bob; scaleY = 1f - .03f * bob; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
                     if (mood == Mood.LOW) { alpha = .92f } }
-                .tap { nav.push(Screen.PetInfo(pet.id)) })
+                .tap { nav.push(Screen.PetInfo(pet.id)) }, tint = coatFilter(s.coat))
             val line = act.line?.takeIf { act.frame >= 0 } ?: talk(d)
+            if (!inBed) 
             Text(line, style = T.smallB.copy(color = C.inkPaper), textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size - 58.dp).widthIn(max = 260.dp)
                     .shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(C.paper).padding(horizontal = 12.dp, vertical = 8.dp))
@@ -211,6 +226,36 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
             Art("egg_${d.eggs.first().species}", Modifier.align(Alignment.TopCenter).offset(y = h * .80f - w * .2f).size(w * .2f))
         }
     }
+}
+
+/** Badge spots on the quilt, as parts of the room, the most recent first. */
+private val QUILT = listOf(.815f to .487f, .868f to .478f, .925f to .470f, .975f to .468f, .835f to .530f, .895f to .520f, .955f to .515f, .975f to .565f)
+
+@Composable
+private fun QuiltBadges(s: app.caregotchi.data.Settings, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
+    val got = s.badges.mapNotNull { it.toIntOrNull() }.sorted().take(QUILT.size)
+    val side = w * .045f
+    for ((i, b) in got.withIndex()) {
+        val (x, y) = QUILT[i]
+        Art("badge_$b", Modifier.offset(w * x - side / 2, h * y - side / 2).size(side).graphicsLayer { rotationZ = if (i % 2 == 0) -8f else 7f })
+    }
+}
+
+/** The lower part of the bed drawn again over the sleeping pet, so it lies under the quilt (#40). */
+@Composable
+private fun Quilt(s: app.caregotchi.data.Settings, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
+    val id = app.caregotchi.ui.components.resId(Shop.roomPic(s))
+    if (id == 0) return
+    val img = androidx.compose.ui.graphics.ImageBitmap.imageResource(id)
+    androidx.compose.foundation.Canvas(Modifier.size(w, h)) {
+        val x0 = .76f; val y0 = .458f; val y1 = .62f
+        drawImage(img, androidx.compose.ui.unit.IntOffset((img.width * x0).toInt(), (img.height * y0).toInt()),
+            androidx.compose.ui.unit.IntSize((img.width * (1 - x0)).toInt(), (img.height * (y1 - y0)).toInt()),
+            androidx.compose.ui.unit.IntOffset((size.width * x0).toInt(), (size.height * y0).toInt()),
+            androidx.compose.ui.unit.IntSize((size.width * (1 - x0)).toInt() + 1, (size.height * (y1 - y0)).toInt()),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+    }
+    QuiltBadges(s, w, h)
 }
 
 private val C.inkPaper get() = Color(0xFF3B2E26)
