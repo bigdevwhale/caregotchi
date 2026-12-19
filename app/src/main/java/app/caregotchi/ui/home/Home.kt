@@ -186,8 +186,6 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
         val hr = hourOf(d.book.now)
         val night = when (hr) { in 21..23, in 0..5 -> .38f; 20, 6 -> .2f; else -> 0f }
         if (night > 0) Box(Modifier.fillMaxSize().background(Color(0xFF0D1430).copy(alpha = night)))
-        // the badges sewn onto the quilt (#40)
-        QuiltBadges(s, w, h)
         // the pet on the rug
         val pet = d.pet
         val mood = d.book.health.mood
@@ -213,11 +211,12 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
                 .graphicsLayer { scaleX = 1f + .03f * bob; scaleY = 1f - .03f * bob; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
                     if (mood == Mood.LOW) { alpha = .92f } }
                 .tap { nav.push(Screen.PetInfo(pet.id)) }, tint = coatFilter(s.coat))
-            val line = act.line?.takeIf { act.frame >= 0 } ?: talk(d)
-            if (!inBed) 
-            Text(line, style = T.smallB.copy(color = C.inkPaper), textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size - 58.dp).widthIn(max = 260.dp)
-                    .shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(C.paper).padding(horizontal = 12.dp, vertical = 8.dp))
+            if (!inBed) {
+                val line = act.line?.takeIf { act.frame >= 0 } ?: talk(d)
+                Text(line, style = T.smallB.copy(color = C.inkPaper), textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size - 58.dp).widthIn(max = 260.dp)
+                        .shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(C.paper).padding(horizontal = 12.dp, vertical = 8.dp))
+            }
         } else if (mood == Mood.AWAY) {
             Text(tr("${pet?.name ?: ""} гостит у бабушки в деревне. На столе записка: «Три дня заботы – и я вернусь».", "${pet?.name ?: ""} is at grandma's in the village. The note says: «Three days of care and I'll be back»."),
                 style = T.note, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).offset(y = h * .58f).padding(horizontal = 40.dp)
@@ -225,19 +224,6 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
         } else if (d.eggs.isNotEmpty()) {
             Art("egg_${d.eggs.first().species}", Modifier.align(Alignment.TopCenter).offset(y = h * .80f - w * .2f).size(w * .2f))
         }
-    }
-}
-
-/** Badge spots on the quilt, as parts of the room, the most recent first. */
-private val QUILT = listOf(.815f to .487f, .868f to .478f, .925f to .470f, .975f to .468f, .835f to .530f, .895f to .520f, .955f to .515f, .975f to .565f)
-
-@Composable
-private fun QuiltBadges(s: app.caregotchi.data.Settings, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp) {
-    val got = s.badges.mapNotNull { it.toIntOrNull() }.sorted().take(QUILT.size)
-    val side = w * .045f
-    for ((i, b) in got.withIndex()) {
-        val (x, y) = QUILT[i]
-        Art("badge_$b", Modifier.offset(w * x - side / 2, h * y - side / 2).size(side).graphicsLayer { rotationZ = if (i % 2 == 0) -8f else 7f })
     }
 }
 
@@ -255,7 +241,6 @@ private fun Quilt(s: app.caregotchi.data.Settings, w: androidx.compose.ui.unit.D
             androidx.compose.ui.unit.IntSize((size.width * (1 - x0)).toInt() + 1, (size.height * (y1 - y0)).toInt()),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
     }
-    QuiltBadges(s, w, h)
 }
 
 private val C.inkPaper get() = Color(0xFF3B2E26)

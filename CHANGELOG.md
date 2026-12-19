@@ -6,6 +6,16 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.8.1] - 2026-12-19
+
+### Fixed
+- **Badges in the hollow (#45).** Badges no longer cover the quilt or the socks in the winter hollow. All earned badges are still in the Pets tab.
+
+<!-- tg
+В «Заботогочи» убрали нашивки с одеяла. Теперь в зимнем дупле снова видны носочки.
+Все заработанные нашивки остались в разделе «Жильцы».
+-->
+
 ## [1.8.0] - 2026-12-16
 
 ### Added

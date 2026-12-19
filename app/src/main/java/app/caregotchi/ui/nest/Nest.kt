@@ -97,7 +97,7 @@ fun NestScreen(d: Data, nav: Nav) {
                     }
                 }
             }
-            Section(tr("Нашивки на одеяле", "Badges on the blanket"), aside = "${d.s.badges.size}/${Badges.all.size}")
+            Section(tr("Нашивки", "Badges"), aside = "${d.s.badges.size}/${Badges.all.size}")
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFFE9D9BD), Color(0xFFDCC7A4))))
                 .border(2.dp, Color(0x55A8743F), RoundedCornerShape(14.dp)).padding(8.dp)) {
                 Badges.all.chunked(8).forEach { row ->

@@ -499,7 +499,7 @@ fun Inbox(d: Data) {
             Art("badge_${b.id}", Modifier.size(100.dp))
             Text(tr("Новая нашивка", "A new badge"), style = T.title)
             Text("«${b.title}» – ${b.why}", style = T.small, textAlign = TextAlign.Center)
-            Btn(tr("Пришить на одеяло", "Sew it on"), Modifier.fillMaxWidth().padding(top = 14.dp), onClick = close)
+            Btn(tr("Спасибо", "Thanks"), Modifier.fillMaxWidth().padding(top = 14.dp), onClick = close)
         }
         "plaid" -> Popup(close) {
             Art("icon_plaid", Modifier.size(90.dp))
