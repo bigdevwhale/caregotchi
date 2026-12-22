@@ -147,7 +147,7 @@ private fun Board(d: Data, nav: Nav) {
     Section(tr("Последние приступы", "Latest spells"), aside = tr("всего ${d.book.spells.size}", "${d.book.spells.size} in all"))
     if (d.book.spells.isEmpty()) Text(tr("Ни одного – и хорошо.", "None – good."), style = T.small)
     d.book.spells.take(6).forEach { a ->
-        Line(fmtDay(app.caregotchi.domain.dayOf(a.start)), "icon_heart", Troubles.title(a.kind) + (if (a.strength > 0) " · ${a.strength}/10" else "") +
+        Line(fmtDay(app.caregotchi.domain.dayOf(a.start)), "icon_heart", Troubles.title(a.kind) + (if (a.pain.isNotEmpty()) " · ${a.pain}" else "") +
             (if (a.end > 0) " · " + dur(((a.end - a.start) / 1000).toInt()) else "") + when (a.relief) { 3 -> tr(" · помогло", " · helped"); 2 -> tr(" · немного", " · a little"); 1 -> tr(" · не помогло", " · didn't help"); else -> "" }) { nav.push(Screen.AttackEdit(a.id)) }
     }
 }
@@ -184,16 +184,22 @@ fun AttackPage(id: Long, d: Data, nav: Nav) {
         if (a.end > 0) Stepper(tr("Конец", "End"), hhmm(minuteOf(a.end)) + if (app.caregotchi.domain.dayOf(a.end) != app.caregotchi.domain.dayOf(a.start)) "+1" else "",
             { upd(a.copy(end = (a.end - 15 * 60_000L).coerceAtLeast(a.start + 60_000))) }, { upd(a.copy(end = a.end + 15 * 60_000L)) })
         else Btn(tr("Отпустило сейчас", "It eased now"), small = true, color = C.sage, ink = Color.White) { scope.launch { c.endAttack(a); a = a.copy(end = System.currentTimeMillis()) } }
-        Head("icon_thermo", tr("Сила", "Strength"))
-        StrengthBar(a.now) { upd(if (a.end == 0L) a.felt(it) else a.copy(strength = it)) }
+        Head("icon_thermo", tr("Сила", "Strength"), if (a.end > 0) tr("в самый тяжёлый момент", "at its worst") else null)
+        StrengthBar(if (a.end > 0) a.strength else a.now) { upd(if (a.end == 0L) a.felt(it) else a.copy(strength = it)) }
         if (a.points.size > 1) Text(app.caregotchi.ui.components.curveText(a), style = T.small, modifier = Modifier.padding(top = 4.dp))
+        // what was left when it eased (#49)
+        if (a.end > 0) {
+            Head("icon_heart", tr("Когда отпустило", "When it eased"), tr("сколько ещё оставалось", "how much was left"))
+            StrengthBar(a.remains.coerceAtLeast(0)) { upd(a.copy(remains = it)) }
+            Chip(tr("Совсем прошло", "All gone"), a.remains == 0, Modifier.padding(top = 8.dp)) { upd(a.copy(remains = if (a.remains == 0) -1 else 0)) }
+        }
         if (a.kind == "migraine" || a.kind == "headache") {
             Head("icon_headache", tr("Где болело", "Where it hurt"))
             HeadPicker(a.side) { upd(a.copy(side = it)) }
         }
         Head("icon_compress", tr("Что ещё было", "What else"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Troubles.symptoms.forEach { (sid, w) -> val l = a.list(a.symptoms); Chip(tr(w.first, w.second), sid in l) { upd(a.copy(symptoms = (if (sid in l) l - sid else l + sid).joinToString(","))) } }
+            Troubles.symptomsFor(a.kind, a.list(a.symptoms)).forEach { (sid, w) -> val l = a.list(a.symptoms); Chip(tr(w.first, w.second), sid in l) { upd(a.copy(symptoms = (if (sid in l) l - sid else l + sid).joinToString(","))) } }
         }
         Head("icon_bottle", tr("Что принял{|а}", "What you took").let(::g))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

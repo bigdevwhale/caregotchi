@@ -180,11 +180,16 @@ private fun Pillbox(d: Data) {
 @Composable
 private fun Slips(d: Data, nav: Nav) {
     val slips = mutableListOf<Triple<String, String, String>>()
+    val opens = mutableMapOf<String, Long>()   // a slip about a course opens its card (#46)
     for (m in d.activeMeds) {
         val left = d.book.daysLeft(m)
         if (left != null && left <= 7) slips += Triple("icon_shop", tr("Пора в аптеку", "Time for the pharmacy"), tr("«${m.name}» – осталось на $left ${plural(left.toLong(), "день", "дня", "дней")}.", "«${m.name}» – $left days left."))
         if (m.from - today() in 1..14 && !m.asNeeded) slips += Triple("icon_calendar", tr("Скоро начнём", "Starting soon"), tr("«${m.name}» – с ${fmtDay(m.from)}. Накануне напомню.", "«${m.name}» – from ${fmtDay(m.from)}. A reminder comes the evening before."))
-        if (m.until > 0 && m.until - today() in 0..3) slips += Triple("icon_calendar", tr("Курс кончается", "The course ends"), tr("«${m.name}» – до ${fmtDay(m.until)}.", "«${m.name}» – until ${fmtDay(m.until)}."))
+        val ended = m.until > 0 && !m.asNeeded && today() - m.until in 1..14
+        val lastDay = if (ended) tr("«${m.name}» – ${fmtDay(m.until)}. Продлить?", "«${m.name}» – on ${fmtDay(m.until)}. Go on?") else tr("«${m.name}» – до ${fmtDay(m.until)}. Продлить?", "«${m.name}» – until ${fmtDay(m.until)}. Go on?")
+        if (ended) slips += Triple("icon_calendar", tr("Курс закончился", "The course has ended"), lastDay)
+        opens[lastDay] = m.id
+        if (m.until > 0 && m.until - today() in 0..3) slips += Triple("icon_calendar", tr("Курс кончается", "The course ends"), lastDay)
     }
     if (d.activeMeds.any { it.pain > 0 }) {
         val (n, line) = d.book.painDays()
@@ -195,7 +200,7 @@ private fun Slips(d: Data, nav: Nav) {
     slips.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEachIndexed { i, (icon, title, text) ->
-                Box(Modifier.weight(1f).rotate(if (i == 0) -.8f else .8f)) {
+                Box(Modifier.weight(1f).rotate(if (i == 0) -.8f else .8f).then(opens[text]?.let { mid -> Modifier.clickable { nav.push(Screen.MedEdit(mid)) } } ?: Modifier)) {
                     Column(Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(C.paper).padding(10.dp)) {
                         Text(title, style = T.note.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp)))
                         Text(text, style = T.small.copy(color = Color(0xFF5A4636)))
@@ -230,9 +235,14 @@ fun MedPage(id: Long, d: Data, nav: Nav) {
     var asNeeded by remember { mutableStateOf(m0.asNeeded && id != 0L) }
     var pain by remember { mutableIntStateOf(m0.pain) }
     var stock by remember { mutableIntStateOf(m0.stock) }
-    var per by remember { mutableIntStateOf(m0.perDose) }
+    var per by remember { mutableIntStateOf(if (m0.breaks() != null) m0.patternList()[0] else m0.perDose) }
     // a dose that changes by the day of a repeating cycle, in halves of a pill (#9)
     var cycle by remember { mutableStateOf(m0.patternList().takeIf { it.size >= 2 } ?: emptyList()) }
+    // how the days go: 0 the same, 1 so many days on and so many off (#46), 2 each day its own
+    val br0 = remember { m0.breaks() }
+    var mode by remember { mutableIntStateOf(if (cycle.isEmpty()) 0 else if (br0 != null) 1 else 2) }
+    var on by remember { mutableIntStateOf(br0?.first ?: 10) }
+    var off by remember { mutableIntStateOf(br0?.second ?: 20) }
     // which day of the cycle today is, for a course already running; the stored cycle counts from the first day
     var todayIdx by remember { mutableIntStateOf(if (cycle.isEmpty() || m0.from > today()) 0 else Math.floorMod(today() - m0.from + m0.cycleStart(), cycle.size.toLong()).toInt()) }
     var until by remember { mutableLongStateOf(m0.until) }
@@ -246,6 +256,8 @@ fun MedPage(id: Long, d: Data, nav: Nav) {
     val shown = if (linked) m0.copy(food = food, gap = gap, meals = meals.joinToString(",")).timesFor(mealTimes) else times
     // the course can be planned ahead while it hasn't begun
     val planning = id == 0L || m0.from > today()
+    val turns = when (mode) { 0 -> emptyList(); 1 -> List(on) { per } + List(off) { 0 }; else -> cycle }
+    if (todayIdx >= turns.size) todayIdx = 0
     Page(if (id == 0L) tr("Новое лекарство", "New medicine") else m0.name, { nav.pop() }) {
         Row(verticalAlignment = Alignment.Bottom) {
             Art("pot_${herb}_${if (id == 0L) 0 else d.book.potStage(m0)}", Modifier.size(96.dp))
@@ -308,35 +320,64 @@ fun MedPage(id: Long, d: Data, nav: Nav) {
             }
             Head("icon_calendar", tr("Курс", "Course"), if (until > 0) tr("до ${fmtDay(until)} включительно", "until ${fmtDay(until)}") else tr("без конца", "no end"))
             // a running course counts from its first day, so «20 days» stays 20 days when it's opened later
-            val start = if (planning) from else if (m0.until > 0) minOf(m0.from.takeIf { it > 0 } ?: today(), today()) else today()
+            // a course that has ended goes on from today
+            val over = m0.until in 1 until today()
+            val start = if (planning) from else if (over) today() else if (m0.until > 0) minOf(m0.from.takeIf { it > 0 } ?: today(), today()) else today()
             val presets = listOf(7, 14, 30, 60, 90)
             val len = if (until > 0) (until - start + 1).toInt() else 0
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(tr("Без конца", "No end"), until == 0L) { until = 0 }
-                presets.forEach { n -> Chip(tr("$n дн.", "$n d"), len == n) { until = start + n - 1 } }
-                Chip(tr("Своё", "Other"), until > 0 && len !in presets) { if (until == 0L) until = start + 19 else if (len in presets) until = start + len }
+                presets.forEach { n -> Chip(tr("$n дн.", "$n d"), len == n) { until = maxOf(start + n - 1, today()) } }
+                Chip(tr("Своё", "Other"), len > 0 && len !in presets) { if (len <= 0) until = start + 19 else if (len in presets) until = start + len }
             }
             // any length: 20 days, 45 days (#9)
-            if (until > 0) Stepper(tr("Дней в курсе", "Days in the course"), "$len",
-                { until = maxOf(start, until - 1).coerceAtLeast(today()) }, { until += 1 })
+            if (until >= today()) {
+                Stepper(tr("Дней в курсе", "Days in the course"), "$len", { until = maxOf(start, until - 1).coerceAtLeast(today()) }, { until += 1 })
+                // the last day by its date, and more days added to a course that runs or has ended (#46)
+                val less = until > maxOf(start, today())
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).background(C.card2).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹", style = T.title.copy(color = if (less) C.ink else C.line), modifier = Modifier.clickable(enabled = less) { until-- }.padding(horizontal = 14.dp))
+                    Text(tr("последний день – ${fmtDay(until)}", "last day – ${fmtDay(until)}"), style = T.bodyB, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text("›", style = T.title, modifier = Modifier.clickable { until++ }.padding(horizontal = 14.dp))
+                }
+            }
+            if (until > 0) {
+                Text(if (over) tr("Курс закончился ${fmtDay(m0.until)}. Продлить с сегодняшнего дня:", "The course ended on ${fmtDay(m0.until)}. Go on from today for:")
+                    else tr("Продлить ещё на:", "Add more days:"), style = T.sec, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(7, 10, 14, 30).forEach { n -> Chip(tr("+$n дн.", "+$n d"), false, Modifier.weight(1f)) { until = maxOf(until, today() - 1) + n } }
+                }
+            }
         }
         Head("icon_headache", tr("Это обезболивающее?", "Is it a painkiller?"), tr("для счётчика: частые обезболивающие сами могут вызывать головную боль", "for the count: painkillers taken too often can cause headaches"))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Triple(0, tr("Нет", "No"), "icon_pill"), Triple(1, tr("Обычное", "Simple"), "icon_compress"), Triple(2, tr("Триптан", "Triptan"), "icon_migraine")).forEach { (v, l, ic) ->
                 PicTile(ic, l, pain == v, Modifier.weight(1f), pic = 40.dp) { pain = v } }
         }
-        Head("icon_bottle", tr("Запас", "Stock"), if (stock > 0 && !asNeeded && shown.isNotEmpty()) Med.daysOf(Med(name = "", times = shown.joinToString(","), perDose = per, from = if (planning) from else m0.from, pattern = stored(cycle, todayIdx, if (planning) from else m0.from)), stock, today())
+        Head("icon_bottle", tr("Запас", "Stock"), if (stock > 0 && !asNeeded && shown.isNotEmpty()) Med.daysOf(Med(name = "", times = shown.joinToString(","), perDose = per, from = if (planning) from else m0.from, pattern = stored(turns, todayIdx, if (planning) from else m0.from)), stock, today())
             ?.let { tr("хватит на $it дн.", "lasts $it d") } else null)
         Stepper(tr("Таблеток в пачке", "Pills left"), if (stock == 0) tr("не считать", "not counted") else halves(stock), { stock = (stock - (if (stock > 40) 10 else 2)).coerceAtLeast(0) }, { stock += if (stock >= 40) 10 else 2 })
         if (!asNeeded) {
-            Head("icon_pill", tr("Сколько за приём", "How much a dose"), if (cycle.size >= 2) tr("по кругу, начиная с первого дня курса", "in turn, from the course's first day") else null)
+            Head("icon_pill", tr("Сколько за приём", "How much a dose"), if (mode > 0) tr("по кругу, начиная с первого дня курса", "in turn, from the course's first day") else null)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PicTile("icon_pill", tr("Каждый день одинаково", "The same every day"), cycle.isEmpty(), Modifier.weight(1f), pic = 40.dp) { cycle = emptyList() }
-                PicTile("icon_calendar", tr("По дням по-разному", "Different by day"), cycle.isNotEmpty(), Modifier.weight(1f), pic = 40.dp) { if (cycle.isEmpty()) { cycle = listOf(per, per, per); todayIdx = 0 } }
+                PicTile("icon_pill", tr("Каждый день", "Every day"), mode == 0, Modifier.weight(1f), pic = 40.dp) { mode = 0 }
+                PicTile("icon_hourglass", tr("С перерывом", "With breaks"), mode == 1, Modifier.weight(1f), pic = 40.dp) { if (mode != 1) { mode = 1; todayIdx = 0 } }
+                PicTile("icon_calendar", tr("По дням", "Day by day"), mode == 2, Modifier.weight(1f), pic = 40.dp) { if (mode != 2) { if (cycle.isEmpty() || br0 != null) cycle = listOf(per, per, per); mode = 2; todayIdx = 0 } }
             }
         }
-        if (asNeeded || cycle.isEmpty()) Stepper(tr("Таблеток за приём", "Pills a dose"), halves(per), { per = (per - 1).coerceAtLeast(1) }, { per = (per + 1).coerceAtMost(12) })
-        else {
+        if (asNeeded || mode < 2) Stepper(tr("Таблеток за приём", "Pills a dose"), halves(per), { per = (per - 1).coerceAtLeast(1) }, { per = (per + 1).coerceAtMost(12) })
+        if (!asNeeded && mode == 1) {
+            Stepper(tr("Дней приёма", "Days on"), "$on", { on = (on - 1).coerceAtLeast(1) }, { on = (on + 1).coerceAtMost(120) })
+            Stepper(tr("Дней перерыва", "Days off"), "$off", { off = (off - 1).coerceAtLeast(1) }, { off = (off + 1).coerceAtMost(120) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(21 to 7, 10 to 20, 5 to 2, 1 to 1).forEach { (a, b) -> Chip(if (a == 1) tr("через день", "every other day") else "$a / $b", on == a && off == b) { on = a; off = b } }
+            }
+            // a course already running: which of its days today is
+            if ((if (planning) from else m0.from) <= today()) Stepper(if (todayIdx < on) tr("Сегодня – ${todayIdx + 1}-й день приёма", "Today is day ${todayIdx + 1} on") else tr("Сегодня – ${todayIdx - on + 1}-й день перерыва", "Today is day ${todayIdx - on + 1} off"),
+                "${todayIdx + 1}/${turns.size}", { todayIdx = Math.floorMod(todayIdx - 1, turns.size) }, { todayIdx = (todayIdx + 1) % turns.size })
+            Text(tr("В дни перерыва питомец о лекарстве не напоминает, и пропуском они не считаются.", "On the days off there are no reminders, and they don't count as missed."), style = T.tiny, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (!asNeeded && mode == 2) {
             val running = (if (planning) from else m0.from) <= today()
             cycle.forEachIndexed { i, h ->
                 Stepper(tr("День ${i + 1}", "Day ${i + 1}") + if (running && i == todayIdx) tr(" · сегодня", " · today") else "", if (h == 0) tr("перерыв", "off") else halves(h),
@@ -346,7 +387,6 @@ fun MedPage(id: Long, d: Data, nav: Nav) {
                 if (cycle.size < 14) Chip(tr("+ ещё день", "+ one more day"), false, Modifier.weight(1f)) { cycle = cycle + cycle.last() }
                 if (cycle.size > 2) Chip(tr("− убрать день", "− drop a day"), false, Modifier.weight(1f)) { cycle = cycle.dropLast(1) }
             }
-            if (todayIdx >= cycle.size) todayIdx = 0
             if (running) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(tr("Сегодня –", "Today is"), style = T.smallB)
                 cycle.indices.forEach { i -> Chip(tr("день ${i + 1}", "day ${i + 1}"), todayIdx == i) { todayIdx = i } }
@@ -357,7 +397,7 @@ fun MedPage(id: Long, d: Data, nav: Nav) {
         PicGrid(HERBS, 3, gap = 8.dp) { h, mod -> PicTile("pot_${h}_2", herbName(h), h == herb, mod, pic = 48.dp) { herb = h } }
         Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth().padding(top = 20.dp), enabled = name.isNotBlank() && (asNeeded || (if (food > 0) linked else times.isNotEmpty())), icon = "icon_seedling") {
             scope.launch {
-                c.saveMed(m0.copy(name = name.trim(), dose = dose.trim(), times = if (asNeeded) "" else shown.joinToString(","), pain = pain, stock = stock, perDose = per, pattern = if (asNeeded || cycle.isEmpty()) "" else stored(cycle, todayIdx, if (planning && !asNeeded) from else if (id == 0L) today() else m0.from),
+                c.saveMed(m0.copy(name = name.trim(), dose = dose.trim(), times = if (asNeeded) "" else shown.joinToString(","), pain = pain, stock = stock, perDose = per, pattern = if (asNeeded || mode == 0) "" else stored(turns, todayIdx, if (planning && !asNeeded) from else if (id == 0L) today() else m0.from),
                     until = if (asNeeded) 0 else until, herb = herb, from = if (planning && !asNeeded) from else if (id == 0L) today() else m0.from,
                     food = if (asNeeded) 0 else food, gap = gap, meals = if (asNeeded || food == 0) "" else meals.joinToString(",")))
                 nav.pop()

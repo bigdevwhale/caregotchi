@@ -205,7 +205,7 @@ class AppContainer(context: Context) {
         val m = if (tied.isNotEmpty()) m0.copy(times = tied.joinToString(",")) else m0.copy(food = 0, meals = "")
         // a changed schedule counts from today: the days before keep the doses they had (#28)
         val old = if (m.id == 0L) null else dao.medList().firstOrNull { it.id == m.id }
-        val id = if (m.id == 0L) dao.insert(m.copy(created = System.currentTimeMillis())) else { dao.update(old?.withTimes(m.times, today())?.let { h -> m.copy(past = h.past) } ?: m); m.id }
+        val id = if (m.id == 0L) dao.insert(m.copy(created = System.currentTimeMillis())) else { dao.update(old?.withTimes(m.times, today(), m.pattern)?.let { h -> m.copy(past = h.past).resumed(old, today()) } ?: m); m.id }
         Reminders.schedule(app); return id
     }
 

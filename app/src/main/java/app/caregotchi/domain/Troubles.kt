@@ -30,6 +30,12 @@ object Troubles {
     val sides = listOf("left" to ("Слева" to "Left"), "right" to ("Справа" to "Right"), "both" to ("С обеих сторон" to "Both sides"), "back" to ("Затылок" to "Back of the head"), "front" to ("Лоб" to "Forehead"))
     val symptoms = listOf("aura" to ("Аура" to "Aura"), "nausea" to ("Тошнота" to "Nausea"), "light" to ("Свет режет" to "Light hurts"), "sound" to ("Звуки мешают" to "Sound hurts"),
         "smell" to ("Запахи" to "Smells"), "dizzy" to ("Кружится голова" to "Dizzy"), "neck" to ("Шея" to "Neck"), "numb" to ("Онемение" to "Numbness"))
+    /** A cold has its own (#44). */
+    private val coldSymptoms = listOf("throat" to ("Болит горло" to "Sore throat"), "head" to ("Болит голова" to "Headache"), "nose" to ("Насморк" to "Runny nose"),
+        "cough" to ("Кашель" to "Cough"), "fever" to ("Температура" to "Fever"), "ache" to ("Ломота" to "Body aches"), "weak" to ("Слабость" to "Weakness"))
+    /** The symptoms offered for [kind], with the [ticked] ones of another list (the kind was changed later), so they can be taken off. */
+    fun symptomsFor(kind: String, ticked: List<String>) = (if (kind == "cold") coldSymptoms else symptoms).let { own ->
+        own + (symptoms + coldSymptoms).filter { it.first in ticked && it !in own } }
     val triggers = listOf("sleep" to ("Недосып" to "Little sleep"), "meal" to ("Пропустил{|а} еду" to "Skipped a meal"), "water" to ("Мало воды" to "Little water"),
         "stress" to ("Стресс" to "Stress"), "screen" to ("Экран" to "Screens"), "alcohol" to ("Алкоголь" to "Alcohol"), "weather" to ("Погода" to "Weather"),
         "cycle" to ("Цикл" to "Cycle"), "smell" to ("Запах" to "A smell"), "coffee" to ("Кофе" to "Coffee"), "food" to ("Еда" to "Some food"))
@@ -76,7 +82,7 @@ object Detective {
         }
         fun prev(d: Day) = b.care(d.day - 1)
         factor("sleep", { d -> d.slept.takeIf { it >= 0 }?.let { it < 6 } },
-            { a, t, x -> "$a из $t приступов были после ночи короче 6 часов. В такие дни голова болела в $x раза чаще." },
+            { a, t, x -> "$a из $t приступов были после ночи короче 6 часов. В такие дни приступ был в $x раза чаще." },
             { a, t, x -> "$a of $t spells came after a night shorter than 6 hours – $x times as often as after a full night." })
         factor("breakfast", { d -> if (d.marks > 0) !d.breakfast else null },
             { a, t, x -> "В дни без завтрака приступ был в $x раза чаще ($a из $t)." },
@@ -85,20 +91,20 @@ object Detective {
             { a, t, x -> "Когда воды было меньше половины нормы, приступ был в $x раза чаще ($a из $t)." },
             { a, t, x -> "With less than half your water a spell came $x times as often ($a of $t)." })
         factor("doses", { d -> if (d.due > 0) d.taken < d.due else null },
-            { a, t, x -> "После пропущенных лекарств голова болела в $x раза чаще ($a из $t)." },
+            { a, t, x -> "После пропущенных лекарств приступ был в $x раза чаще ($a из $t)." },
             { a, t, x -> "After missed doses a spell came $x times as often ($a of $t)." })
         factor("late", { d -> prev(d)?.takeIf { it.marks > 0 }?.let { !it.bedEarly } },
             { a, t, x -> "После ночей, когда ложились за полночь, приступ бывал в $x раза чаще ($a из $t)." },
             { a, t, x -> "After going to bed past midnight a spell came $x times as often ($a of $t)." })
         factor("still", { d -> if (d.marks > 0) d.moves == 0 else null },
-            { a, t, x -> "В дни совсем без движения голова болела в $x раза чаще ($a из $t)." },
+            { a, t, x -> "В дни совсем без движения приступ был в $x раза чаще ($a из $t)." },
             { a, t, x -> "On days with no moving at all a spell came $x times as often ($a of $t)." })
         factor("caffeine", { d -> if (d.marks > 0) d.caffeine >= 300 else null },
             { a, t, x -> "В дни, когда кофеина было 300 мг и больше, приступ был в $x раза чаще ($a из $t)." },
             { a, t, x -> "On days with 300 mg of caffeine or more a spell came $x times as often ($a of $t)." })
         // only for those who drink coffee at all: a day without it can bring a withdrawal headache
         if (days.count { it.caffeine > 0 } >= days.size / 2) factor("nocoffee", { d -> if (d.marks > 0) d.caffeine == 0 else null },
-            { a, t, x -> "В дни совсем без кофеина голова болела в $x раза чаще ($a из $t) – похоже на отмену." },
+            { a, t, x -> "В дни совсем без кофеина приступ был в $x раза чаще ($a из $t) – похоже на отмену." },
             { a, t, x -> "On days with no caffeine at all a spell came $x times as often ($a of $t) – it looks like withdrawal." })
         factor("junk", { d -> if (d.meals > 0) d.junk > 0 else null },
             { a, t, x -> "После фастфуда или сладкого приступ бывал в $x раза чаще ($a из $t)." },
@@ -115,7 +121,7 @@ object Detective {
         val avg = spells / days.size.toDouble()
         perDow.forEach { (dow, ds) ->
             val n = ds.count { it.attacks > 0 }
-            if (n >= 3 && n / ds.size.toDouble() >= 2 * avg) out += Clue("w:$dow", tr("Чаще всего голова болит по ${dowRu(dow)}: $n раз.", "Most spells come on ${dowEn(dow)}s: $n of them."), n / ds.size / avg)
+            if (n >= 3 && n / ds.size.toDouble() >= 2 * avg) out += Clue("w:$dow", tr("Чаще всего приступы бывают по ${dowRu(dow)}: ${count(n, "раз", "раза", "раз", "", "")}.", "Most spells come on ${dowEn(dow)}s: $n of them."), n / ds.size / avg)
         }
         if (b.periods.size >= 2) out += cycle(b, days)
         // what helped
@@ -173,7 +179,7 @@ object Letter {
         val days = (monday..monday + 6).mapNotNull { b.care(it) }
         val breakfasts = days.count { it.breakfast }
         val due = days.sumOf { it.due }; val taken = days.sumOf { it.taken }
-        val spells = days.sumOf { it.attacks }
+        val spells = (monday..monday + 6).flatMap { b.attacksOn(it) }.map { it.kind }
         val good = days.count { it.good }
         val nights = days.filter { it.slept >= 0 }
         val lines = mutableListOf<String>()
@@ -187,8 +193,8 @@ object Letter {
             " – " + breakfastWords((monday..monday + 6).flatMap { b.marksOn(it) }.filter { it.kind == "eat" && it.sub == "breakfast" })
         if (due > 0) lines += if (taken >= due) tr("Ни одного пропуска лекарств! Горшки на окне цветут.", "Not one dose missed! The pots on the sill are in bloom.")
         else tr("Лекарства: $taken из $due. Давай я буду напоминать погромче?", "Medicine: $taken of $due. Shall I remind you louder?")
-        if (spells > 0) lines += tr("Голова болела ${count(spells, "раз", "раза", "раз", "time", "times")}. Всё записано – так мы быстрее поймём, откуда это берётся.",
-            "It hurt ${if (spells == 1) "once" else "$spells times"}. I lay beside you and wrote it all down – so we'll find out where it comes from.")
+        if (spells.isNotEmpty()) lines += spellWords(spells) + tr(" Всё записано – так мы быстрее поймём, откуда это берётся.",
+            " I lay beside you and wrote it all down – so we'll find out where it comes from.")
         val moved = days.sumOf { it.moveMins }
         if (moved > 0) lines += tr("Двигались мы ${fmt(moved)} минут – сил явно прибавилось.", "We moved for ${fmt(moved)} minutes – I feel stronger already.")
         else lines += tr("Мы совсем не двигались. Может, короткая прогулка на неделе?", "We didn't move at all. A short walk this week?")
@@ -201,6 +207,18 @@ object Letter {
         }
         lines += "– $petName"
         return lines.joinToString("\n")
+    }
+
+    /** The week's bad spells by what they were (#48): «Нездоровилось 3 раза: мигрень – 2, спина – 1.» */
+    fun spellWords(kinds: List<String>): String {
+        fun name(k: String) = when (k) {
+            "headache" -> tr("голова", "headache"); "stomach" -> tr("живот", "stomach")
+            else -> Troubles.title(k).let { t -> if (Troubles.all.any { it.id == k }) t.lowercase() else t }
+        }
+        val by = kinds.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
+        val n = count(kinds.size, "раз", "раза", "раз", "time", "times").let { if (!Lang.ru && kinds.size == 1) "once" else it }
+        if (by.size == 1 && by[0].first == "headache") return tr("Голова болела $n.", "Your head ached $n.")
+        return tr("Нездоровилось $n: ", "You felt unwell $n: ") + (if (by.size == 1) name(by[0].first) else by.joinToString(", ") { (k, c) -> "${name(k)} – $c" }) + "."
     }
 
     /** What the pet says of the week's breakfasts: from what was most often in them (#24), not a porridge it made up. */

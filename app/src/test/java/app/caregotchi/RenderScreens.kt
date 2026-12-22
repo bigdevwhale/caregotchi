@@ -90,4 +90,38 @@ class RenderScreens {
         Start.open = null; rule.runOnUiThread { i = 302 }; shot("42-bed")
         rule.runOnUiThread { i = 500 }; shot("0-onboarding")
     }
+
+    /** The pages of the 1.9 fixes (#42 #44 #46 #48 #49 #50). */
+    @Test fun fixes() {
+        Lang.ru = !en
+        val c = ApplicationProvider.getApplicationContext<CaregotchiApp>().container
+        val t = app.caregotchi.domain.today(); val h = 3_600_000L; val now = System.currentTimeMillis()
+        lateinit var ids: List<Long>
+        runBlocking {
+            DemoSeed.seedIfEmpty(c, awake = true)
+            fun a(kind: String, at: Long) = app.caregotchi.data.Attack(start = at, end = at + 2 * h, kind = kind, strength = 7, remains = 2)
+            val mon = app.caregotchi.domain.startOf(app.caregotchi.domain.weekStart(t) - 7)
+            c.dao.insert(a("back", mon + 30 * h)); c.dao.insert(a("back", mon + 60 * h)); c.dao.insert(a("Колено", mon + 80 * h))
+            val cold = c.dao.insert(a("cold", now - 3 * h).copy(symptoms = "throat,fever"))
+            val eased = c.dao.insert(a("migraine", now - 2 * h).copy(end = now))
+            val end = c.dao.insert(app.caregotchi.data.Med(name = "Железо", dose = "80 мг", times = "540", from = t - 20, until = t - 5, created = now - 20 * 24 * h,
+                pattern = (List(10) { 2 } + List(20) { 0 }).joinToString(","), herb = "sage"))
+            ids = listOf(cold, eased, end)
+        }
+        var i by mutableIntStateOf(-1)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { val s by c.settings.settings.collectAsState(null); MendTheme(dark) { s?.let { st -> key(i) { if (i >= 0) Root(st) } } } }
+        listOf("f-home" to (2 to null), "f-bp" to (2 to "sheet:bp"), "f-cold" to (1 to "attack:${ids[0]}"), "f-eased" to (2 to "dark:${ids[1]}"),
+            "f-med" to (0 to "med:${ids[2]}"), "f-sill" to (0 to null)).forEachIndexed { n, (name, where) ->
+            Start.tab = where.first; Start.open = where.second; rule.runOnUiThread { i = n }; shot(name)
+            if (name == "f-cold" || name == "f-med" || name == "f-sill") for (k in 1..(if (name == "f-med") 3 else 1)) {
+                val v = rule.activity.window.decorView; val x = v.width / 2f; val at = android.os.SystemClock.uptimeMillis()
+                fun ev(act: Int, y: Float, dt: Long) = rule.runOnUiThread { v.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at + dt, act, x, y, 0)) }
+                ev(0, v.height * .85f, 0); for (q in 1..8) { ev(2, v.height * (.85f - .08f * q), 60L * q); rule.mainClock.advanceTimeBy(60) }; ev(2, v.height * .21f, 700); ev(1, v.height * .21f, 900)
+                shot("$name-$k")
+            }
+        }
+        app.caregotchi.ui.home.Hushed.line = null
+        DiaryTab.tab = 2; Start.tab = 1; Start.open = null; rule.runOnUiThread { i = 100 }; shot("f-letter"); DiaryTab.tab = 0
+    }
 }

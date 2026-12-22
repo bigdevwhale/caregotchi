@@ -412,6 +412,23 @@ fun DarkRoom(id: Long, d: Data, nav: Nav) {
             .padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.Center) { Text(label, style = T.bodyB.copy(color = if (sel) Color(0xFFF0C1B6) else txt)) }
     }
     @Composable fun Lbl(s: String) = Text(s.uppercase(), style = T.sec.copy(color = Color(0xFF7A4C44)), modifier = Modifier.padding(top = 14.dp, bottom = 7.dp))
+    // it eased: how much is left (#49) – one question, and it can be skipped
+    if (a.end > 0) {
+        Column(Modifier.fillMaxSize().background(dim).tap {}.statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            d.pet?.let { Art("pet_${it.species}_8", Modifier.align(Alignment.CenterHorizontally).size(120.dp), alpha = .5f) }
+            Text(tr("Отпустило в ", "It eased at ") + hhmm(minuteOf(a.end)), style = T.h2.copy(color = Color(0xFFD9A196)))
+            Text(tr("Бывает, что уже легче, но ещё немного чувствуется. Сколько осталось?", "Sometimes it's better but not quite gone. How much is left?"), style = T.small.copy(color = Color(0xFF8D5F57)), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            StrengthBar(a.remains.coerceAtLeast(0), dark = true) { save(a.copy(remains = it)) }
+            // the line keeps its place while empty, so the buttons don't jump under the finger
+            Text(if (a.pain.contains('→')) tr("Было ${a.strength}, осталось ${a.remains}", "It was ${a.strength}, now ${a.remains}") else " ", style = T.small.copy(color = Color(0xFF8D5F57)), modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Big(tr("Совсем прошло", "All gone"), a.remains == 0, Modifier.weight(1f)) { save(a.copy(remains = 0)); nav.dark = 0 }
+                Big(tr("Готово", "Done"), a.remains > 0, Modifier.weight(1f)) { nav.dark = 0 }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(dim).tap {}.statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
         d.pet?.let { Art("pet_${it.species}_8", Modifier.align(Alignment.CenterHorizontally).size(84.dp), alpha = .35f) }
         Text(tr("Тише, я рядом", "Hush, I'm here"), style = T.h2.copy(color = Color(0xFFD9A196)))
@@ -426,7 +443,7 @@ fun DarkRoom(id: Long, d: Data, nav: Nav) {
         }
         Lbl(tr("Ещё", "Also"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Troubles.symptoms.forEach { (sid, w) -> val l = a.list(a.symptoms); Big(tr(w.first, w.second), sid in l) { save(a.copy(symptoms = (if (sid in l) l - sid else l + sid).joinToString(","))) } } }
+            Troubles.symptomsFor(a.kind, a.list(a.symptoms)).forEach { (sid, w) -> val l = a.list(a.symptoms); Big(tr(w.first, w.second), sid in l) { save(a.copy(symptoms = (if (sid in l) l - sid else l + sid).joinToString(","))) } } }
         Lbl(tr("Принял{|а}", "Took").let(::g))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val l = a.list(a.took)
@@ -449,7 +466,7 @@ fun DarkRoom(id: Long, d: Data, nav: Nav) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A1915)).clickable { nav.dark = 0 }.padding(16.dp), contentAlignment = Alignment.Center) {
                 Text(tr("Свернуть", "Hide"), style = T.btn.copy(color = txt)) }
-            Box(Modifier.weight(1.4f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF3A1D18)).clickable { scope.launch { c.endAttack(a) }; nav.dark = 0 }.padding(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1.4f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF3A1D18)).clickable { val at = System.currentTimeMillis(); scope.launch { c.endAttack(a, at) }; a = a.copy(end = at) }.padding(16.dp), contentAlignment = Alignment.Center) {
                 Text(tr("Отпустило", "It eased"), style = T.btn.copy(color = Color(0xFFE8B0A5))) }
         }
     }
@@ -514,16 +531,16 @@ fun Inbox(d: Data) {
 }
 
 
-/** A blood pressure reading: three big number fields filled with the last values, and the reading before to compare. */
+/** A blood pressure reading: three big number fields with the last values as a pale hint, and the reading before to compare. */
 @Composable
 fun BpSheet(d: Data, nav: Nav) {
     val c = LocalContext.current.container
     val scope = c.scope
     val close = { nav.sheet = null }
     val last = d.marks.filter { it.kind == "bp" }.maxByOrNull { it.at }
-    var sys by remember { mutableStateOf("${last?.sys ?: 120}") }
-    var dia by remember { mutableStateOf("${last?.dia ?: 80}") }
-    var pulse by remember { mutableStateOf(last?.pulse?.takeIf { it > 0 }?.let { "$it" } ?: "") }
+    var sys by remember { mutableStateOf("") }   // empty, the last values only hinted (#50)
+    var dia by remember { mutableStateOf("") }
+    var pulse by remember { mutableStateOf("") }
     val ok = (sys.toIntOrNull() ?: 0) in 60..260 && (dia.toIntOrNull() ?: 0) in 30..180 && (pulse.isEmpty() || (pulse.toIntOrNull() ?: 0) in 30..220)
     Sheet(close) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -535,9 +552,9 @@ fun BpSheet(d: Data, nav: Nav) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BpField(tr("Верхнее", "Systolic"), sys, Modifier.weight(1f)) { sys = it }
-            BpField(tr("Нижнее", "Diastolic"), dia, Modifier.weight(1f)) { dia = it }
-            BpField(tr("Пульс", "Pulse"), pulse, Modifier.weight(1f)) { pulse = it }
+            BpField(tr("Верхнее", "Systolic"), sys, Modifier.weight(1f), "${last?.sys ?: 120}") { sys = it }
+            BpField(tr("Нижнее", "Diastolic"), dia, Modifier.weight(1f), "${last?.dia ?: 80}") { dia = it }
+            BpField(tr("Пульс", "Pulse"), pulse, Modifier.weight(1f), last?.pulse?.takeIf { it > 0 }?.let { "$it" } ?: "") { pulse = it }
         }
         Text(tr("Пульс можно не заполнять.", "The pulse is optional."), style = T.tiny, modifier = Modifier.padding(top = 6.dp))
         Btn(tr("Записать", "Save"), Modifier.fillMaxWidth().padding(top = 14.dp), enabled = ok, icon = "icon_tonometer") {
@@ -550,13 +567,17 @@ fun BpSheet(d: Data, nav: Nav) {
 }
 
 @Composable
-internal fun BpField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+internal fun BpField(label: String, value: String, modifier: Modifier, hint: String = "", onChange: (String) -> Unit) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.card2).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = T.tiny)
         androidx.compose.foundation.text.BasicTextField(value, { v -> onChange(v.filter { it.isDigit() }.take(3)) }, singleLine = true,
             textStyle = T.title.copy(textAlign = TextAlign.Center, color = C.ink),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(C.acc), modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp))
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(C.acc), modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            decorationBox = { field -> Box(contentAlignment = Alignment.Center) {
+                if (value.isEmpty() && hint.isNotEmpty()) Text(hint, style = T.title.copy(color = C.mute.copy(alpha = .45f)))
+                field()
+            } })
     }
 }
 

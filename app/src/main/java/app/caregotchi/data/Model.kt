@@ -70,6 +70,7 @@ data class Med(
     /**
      * Earlier schedules (#28), «day:480;day:480,1200»: each one's [times] held on the days before its day (and from the
      * previous entry's day). A change of times counts from the day it was made, so the past keeps the doses it had.
+     * «day:480/2,2,0» also keeps the [pattern] of those days (#46); without the slash they had the present one.
      */
     @androidx.room.ColumnInfo(defaultValue = "") val past: String = "",
 ) {
@@ -86,13 +87,19 @@ data class Med(
 
     fun timeList(): List<Int> = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
 
-    private fun pastList(): List<Pair<Long, List<Int>>> = past.split(';').mapNotNull { e ->
+    private class Past(val day: Long, val times: List<Int>, val pattern: String?) {
+        override fun toString() = "$day:" + times.joinToString(",") + if (pattern != null) "/$pattern" else ""
+    }
+    private fun pastList(): List<Past> = past.split(';').mapNotNull { e ->
         val d = e.substringBefore(':', "").trim().toLongOrNull() ?: return@mapNotNull null
-        d to e.substringAfter(':').split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
-    }.sortedBy { it.first }
+        val body = e.substringAfter(':')
+        Past(d, body.substringBefore('/').split(',').mapNotNull { it.trim().toIntOrNull() }.sorted(), if ('/' in body) body.substringAfter('/').trim() else null)
+    }.sortedBy { it.day }
+    /** The cycle that held on [day]. */
+    private fun patternOn(day: Long): String = if (past.isEmpty()) pattern else pastList().firstOrNull { day < it.day }?.pattern ?: pattern
 
     /** The times the schedule had on [day] (#28): an earlier one for days before a change, else today's. */
-    fun timesOn(day: Long): List<Int> = pastList().firstOrNull { day < it.first }?.second ?: timeList()
+    fun timesOn(day: Long): List<Int> = pastList().firstOrNull { day < it.day }?.times ?: timeList()
 
     /**
      * One repair for schedules changed before 1.4.5 (#28): a dose first marked three or more days after the medicine's
@@ -107,21 +114,41 @@ data class Med(
         return copy(past = days.joinToString(";") { d -> "$d:" + t.filter { (firstBySlot[it] ?: Long.MAX_VALUE) < d }.joinToString(",") })
     }
 
-    /** This medicine with new [times] from [today] on: the old ones stay for the days before (once a day: the day's first). */
-    fun withTimes(times: String, today: Long): Med {
+    /** This medicine with new [times] and [pattern] from [today] on: the old ones stay for the days before (once a day: the day's first). */
+    fun withTimes(times: String, today: Long, pattern: String = this.pattern): Med {
         val new = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
-        if (new == timeList() || id == 0L) return copy(times = times)
-        val keep = pastList().filter { it.first < today }
-        val prev = pastList().firstOrNull { it.first == today }?.second ?: timeList()
-        val hist = keep + (today to prev)
-        return copy(times = times, past = hist.joinToString(";") { (d, t) -> "$d:" + t.joinToString(",") })
+        val turned = pattern != this.pattern
+        if ((new == timeList() && !turned) || id == 0L) return copy(times = times, pattern = pattern)
+        // the days that went by the present cycle keep it once it changes
+        val old = pastList().map { if (turned && it.pattern == null) Past(it.day, it.times, this.pattern) else it }
+        val prev = old.firstOrNull { it.day == today } ?: Past(today, timeList(), if (turned) this.pattern else null)
+        return copy(times = times, pattern = pattern, past = (old.filter { it.day < today } + prev).joinToString(";"))
+    }
+
+    /**
+     * This medicine as saved over [old], whose course had already ended (#46): the days between the old end and [today]
+     * asked for nothing, so they stay empty instead of turning into missed doses.
+     */
+    fun resumed(old: Med, today: Long): Med {
+        if (old.until <= 0 || old.until >= today - 1 || (until in 1 until today) || old.asNeeded) return this
+        val gap = old.until + 1
+        val hist = pastList().filter { it.day < gap } + Past(gap, old.timesOn(old.until), old.patternOn(old.until)) + Past(today, emptyList(), null)
+        return copy(past = hist.joinToString(";"))
+    }
+    /** Days taken and days off when the cycle is «so many days on, so many off» at one dose (#46), else null. */
+    fun breaks(): Pair<Int, Int>? = patternList().let { p ->
+        val on = p.takeWhile { it > 0 }.size
+        if (on == 0 || on == p.size || p.take(on).distinct().size > 1 || p.drop(on).any { it != 0 }) null else on to p.size - on
     }
     val asNeeded get() = times.isBlank()
-    fun patternList(): List<Int> = pattern.split(',').mapNotNull { it.trim().toIntOrNull() }
+    fun patternList(): List<Int> = turns(pattern)
+    private fun turns(pattern: String): List<Int> = pattern.split(',').mapNotNull { it.trim().toIntOrNull() }
     /** Which day of the cycle [from] was («2,2,1,@1»: the course began on its second day), so the days keep the numbers the user gave them. */
-    fun cycleStart(): Int = pattern.substringAfter('@', "").trim().toIntOrNull() ?: 0
+    fun cycleStart(): Int = startOf(pattern)
+    private fun startOf(pattern: String): Int = pattern.substringAfter('@', "").trim().toIntOrNull() ?: 0
     /** Halves of a pill a dose on [day]: the cycle's day counted from the first day, or [perDose]. 0 is a day off. */
-    fun halvesOn(day: Long): Int = patternList().let { p -> if (p.size < 2) p.firstOrNull() ?: perDose else p[Math.floorMod(day - from + cycleStart(), p.size.toLong()).toInt()] }
+    fun halvesOn(day: Long): Int = patternOn(day).let { own -> turns(own).let { p ->
+        if (p.size < 2) p.firstOrNull() ?: perDose else p[Math.floorMod(day - from + startOf(own), p.size.toLong()).toInt()] } }
     /** Halves a pill taken on [day] uses up: that day's dose, or the usual one when it was a day off (taken anyway). */
     fun taken(day: Long): Int = halvesOn(day).takeIf { it > 0 } ?: perDose.coerceAtLeast(1)
     fun mealList(): List<Int> = meals.split(',').mapNotNull { it.trim().toIntOrNull() }.distinct().sorted()
@@ -150,7 +177,11 @@ data class Attack(
     val note: String = "",
     /** How the pain went (#11): «ms:strength» pairs, oldest first; [strength] is then the worst of them. */
     @androidx.room.ColumnInfo(defaultValue = "") val curve: String = "",
+    /** What was left of it when it eased (#49): 0 nothing, 1..10, -1 not said. */
+    @androidx.room.ColumnInfo(defaultValue = "-1") val remains: Int = -1,
 ) {
+    /** How strong it was, and what was left when it eased: «7/10», «7 → 2»; empty when nothing was said. */
+    val pain: String get() = when { strength <= 0 -> ""; end > 0 && remains >= 0 -> "$strength → $remains"; else -> "$strength/10" }
     fun list(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     /** The points of [curve]. */
     val points: List<Pair<Long, Int>> get() = curve.split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { (t, v) -> t.toLongOrNull()?.let { tt -> v.toIntOrNull()?.let { tt to it } } } }
@@ -232,8 +263,8 @@ interface Dao0 {
     @Query("DELETE FROM Air") suspend fun clearAir()
 }
 
-@Database(entities = [Mark::class, Med::class, Attack::class, Pet::class, Air::class], version = 6, exportSchema = true,
-    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2), androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 4, to = 5), androidx.room.AutoMigration(from = 5, to = 6)])
+@Database(entities = [Mark::class, Med::class, Attack::class, Pet::class, Air::class], version = 7, exportSchema = true,
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2), androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 4, to = 5), androidx.room.AutoMigration(from = 5, to = 6), androidx.room.AutoMigration(from = 6, to = 7)])
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao0
 

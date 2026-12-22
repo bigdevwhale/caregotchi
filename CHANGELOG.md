@@ -6,6 +6,29 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.9.0] - 2026-12-22
+
+### Added
+- **What was left when it eased (#49).** After «It eased» the app asks how much is left, with «All gone» for nothing. The diary and the doctor's report show it as «7 → 2», and it can be changed later on the spell's page.
+- **Medicine with breaks (#46).** «With breaks» in the medicine card: 10 days on and 20 off, 21/7, 5/2, every other day or any numbers. No reminders on the days off, and they don't count as missed.
+- **A course can be made longer (#46).** Its last day is shown as a date that can be moved, and +7, +10, +14 or +30 days go on top, for a course that has already ended too. The days in between don't count as missed. A note on the windowsill says when a course has ended.
+- **A cold has its own symptoms (#44).** Sore throat, headache, runny nose, cough, fever, body aches, weakness.
+
+### Changed
+- **The pet's words can be put away (#42).** Tap or swipe them; they stay away until the pet has something else to say.
+
+### Fixed
+- **Blood pressure fields (#50).** A cleared field stays empty instead of turning into 0, and the last values are only a pale hint in a new entry.
+- **The weekly letter names each trouble (#48).** It no longer calls every spell a headache; neither does the detective.
+- A new dosing cycle counts from the day it is set and no longer changes the doses of the days before.
+
+<!-- tg
+В «Заботогочи» у лекарств появился приём с перерывами, например 10 дней через 20, а курс можно продлить, даже если он уже закончился.
+Когда приступ отпустил, можно отметить, сколько боли ещё осталось. У простуды теперь свои симптомы: горло, насморк, кашель и другие.
+Фразу питомца можно убрать тапом или смахнуть, чтобы не закрывала комнату.
+Исправили ввод давления, а в письме питомца теперь названы все болячки, а не только голова.
+-->
+
 ## [1.8.1] - 2026-12-19
 
 ### Fixed

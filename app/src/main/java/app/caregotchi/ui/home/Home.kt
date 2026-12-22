@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.layout.ContentScale
@@ -88,6 +89,9 @@ import kotlinx.coroutines.launch
 
 /** A frame to show for a moment after a mark: the pet eats, drinks, holds its pill, cheers. */
 class Act { var frame by mutableIntStateOf(-1); var line by mutableStateOf<String?>(null) }
+
+/** The pet's words put away with a tap or a swipe (#42); they stay away until it has something else to say. */
+object Hushed { var line by mutableStateOf<String?>(null) }
 
 @Composable
 fun HomeScreen(d: Data, nav: Nav) {
@@ -212,9 +216,17 @@ private fun Room(d: Data, act: Act, modifier: Modifier, nav: Nav) {
                     if (mood == Mood.LOW) { alpha = .92f } }
                 .tap { nav.push(Screen.PetInfo(pet.id)) }, tint = coatFilter(s.coat))
             if (!inBed) {
-                val line = act.line?.takeIf { act.frame >= 0 } ?: talk(d)
-                Text(line, style = T.smallB.copy(color = C.inkPaper), textAlign = TextAlign.Center,
+                val said = talk(d)
+                LaunchedEffect(said) { if (Hushed.line != said) Hushed.line = null }
+                val now = act.line?.takeIf { act.frame >= 0 }
+                val line = now ?: said
+                var pull by remember(line) { mutableStateOf(Offset.Zero) }
+                val hush = { if (now != null) act.line = null else Hushed.line = said }
+                if (now != null || Hushed.line != said) Text(line, style = T.smallB.copy(color = C.inkPaper), textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.TopCenter).offset(y = h * .80f - size - 58.dp).widthIn(max = 260.dp)
+                        .graphicsLayer { translationX = pull.x; translationY = pull.y; alpha = (1f - pull.getDistance() / 160.dp.toPx()).coerceIn(.2f, 1f) }
+                        .pointerInput(line) { detectDragGestures(onDragEnd = { if (pull.getDistance() > 40.dp.toPx()) hush() else pull = Offset.Zero }, onDragCancel = { pull = Offset.Zero }) { ch, by -> ch.consume(); pull += by } }
+                        .pointerInput(line) { detectTapGestures { hush() } }
                         .shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(C.paper).padding(horizontal = 12.dp, vertical = 8.dp))
             }
         } else if (mood == Mood.AWAY) {

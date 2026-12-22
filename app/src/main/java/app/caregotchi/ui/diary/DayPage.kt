@@ -157,7 +157,7 @@ private fun DayThread(day: Long, d: Data, nav: Nav) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     val events = d.book.marksOn(day).filter { it.kind != app.caregotchi.domain.SYM }.map { Event(it.at, markIcon(it), markText(it, d), mark = it) } +
-        d.book.attacksOn(day).map { a -> Event(a.start, "icon_${Troubles.of(a.kind).icon}", Troubles.title(a.kind) + (if (a.strength > 0) " · ${a.strength}/10" else "") +
+        d.book.attacksOn(day).map { a -> Event(a.start, "icon_${Troubles.of(a.kind).icon}", Troubles.title(a.kind) + (if (a.pain.isNotEmpty()) " · ${a.pain}" else "") +
             (if (a.end > a.start) " · " + dur(((a.end - a.start) / 1000).toInt()) else tr(" · идёт", " · ongoing")), spell = a) }
     Text(tr("Нить дня", "The day's thread"), style = T.h3, modifier = Modifier.padding(top = 20.dp))
     d.book.periods.lastOrNull { day in dayOf(it.start)..d.book.periodLast(it) }?.let { p ->

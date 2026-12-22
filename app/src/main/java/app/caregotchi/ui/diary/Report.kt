@@ -93,7 +93,7 @@ object Report {
         line(tr("Лекарства", "Medicine"), h, 17f)
         d.meds.filter { !it.archived || it.until >= from }.forEach { m ->
             val sched = (if (m.asNeeded) tr("по необходимости", "as needed") else m.timeList().joinToString(", ") { hhmm(it) }) +
-                (if (m.patternList().size >= 2) tr(", по кругу ${cycleText(m)} таблетки", ", in turn ${cycleText(m)} pills") else if (m.perDose != 2) tr(", по ${pills(m.perDose)}", ", ${pills(m.perDose)} a dose") else "")
+                (m.breaks()?.let { (on, off) -> tr(", по ${pills(m.patternList()[0])}, $on дн. приём / $off дн. перерыв", ", ${pills(m.patternList()[0])} a dose, $on d on / $off d off") } ?: if (m.patternList().size >= 2) tr(", по кругу ${cycleText(m)} таблетки", ", in turn ${cycleText(m)} pills") else if (m.perDose != 2) tr(", по ${pills(m.perDose)}", ", ${pills(m.perDose)} a dose") else "")
             var due = 0; var took = 0
             if (!m.asNeeded) for (day in maxOf(from, d.book.first)..to) { val n0 = d.book.dueOn(m, day).size; due += n0; took += minOf(n0, d.book.marksOn(day).count { it.kind == "pill" && it.med == m.id && it.slot >= 0 }) }
             val used = spells.count { "${m.id}" in it.list(it.took) }
@@ -156,6 +156,6 @@ object Report {
         val took = a.list(a.took).joinToString(", ") { id -> id.toLongOrNull()?.let { d.book.medById[it]?.name } ?: id }
         val rel = when (a.relief) { 3 -> tr(" – да", " – yes"); 2 -> tr(" – немного", " – a little"); 1 -> tr(" – нет", " – no"); else -> "" } +
             if (a.points.size > 1) "  [" + app.caregotchi.ui.components.curveText(a) + "]" else ""
-        return "${LocalDate.ofEpochDay(dayOf(a.start))}  ${hhmm(minuteOf(a.start)).padStart(5)}   ${(if (a.end > 0) dur(((a.end - a.start) / 1000).toInt()) else "–").padEnd(10)} ${(if (a.strength > 0) "${a.strength}" else "–").padEnd(5)} ${Troubles.title(a.kind).take(16).padEnd(17)} ${took.ifEmpty { "–" }}$rel"
+        return "${LocalDate.ofEpochDay(dayOf(a.start))}  ${hhmm(minuteOf(a.start)).padStart(5)}   ${(if (a.end > 0) dur(((a.end - a.start) / 1000).toInt()) else "–").padEnd(10)} ${(if (a.strength > 0) "${a.strength}" + (if (a.end > 0 && a.remains >= 0) "→${a.remains}" else "") else "–").padEnd(5)} ${Troubles.title(a.kind).take(16).padEnd(17)} ${took.ifEmpty { "–" }}$rel"
     }
 }

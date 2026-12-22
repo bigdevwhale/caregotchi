@@ -119,8 +119,8 @@ fun MarkSheet(id: Long, d: Data, nav: Nav) {
                 }
             }
             "bp" -> Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BpField(tr("Верхнее", "Systolic"), "${m.sys}", Modifier.weight(1f)) { m = m.copy(sys = it.toIntOrNull() ?: 0) }
-                BpField(tr("Нижнее", "Diastolic"), "${m.dia}", Modifier.weight(1f)) { m = m.copy(dia = it.toIntOrNull() ?: 0) }
+                BpField(tr("Верхнее", "Systolic"), if (m.sys > 0) "${m.sys}" else "", Modifier.weight(1f)) { m = m.copy(sys = it.toIntOrNull() ?: 0) }
+                BpField(tr("Нижнее", "Diastolic"), if (m.dia > 0) "${m.dia}" else "", Modifier.weight(1f)) { m = m.copy(dia = it.toIntOrNull() ?: 0) }
                 BpField(tr("Пульс", "Pulse"), if (m.pulse > 0) "${m.pulse}" else "", Modifier.weight(1f)) { m = m.copy(pulse = it.toIntOrNull() ?: 0) }
             }
             "pill" -> {

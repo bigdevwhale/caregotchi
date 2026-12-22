@@ -297,7 +297,7 @@ fun WhenPicker(at: Long, modifier: Modifier = Modifier, dayOnly: Boolean = false
 /** How a spell went (#11): «8:00 – 3 → 9:10 – 5 → 10:00 – 3 · отпустило в 11:00». */
 fun curveText(a: app.caregotchi.data.Attack): String =
     a.points.joinToString(" → ") { (t, v) -> "${app.caregotchi.domain.hhmm(app.caregotchi.domain.minuteOf(t))} – $v" } +
-        if (a.end > 0) tr(" · отпустило в ", " · eased at ") + app.caregotchi.domain.hhmm(app.caregotchi.domain.minuteOf(a.end)) else ""
+        if (a.end > 0) tr(" · отпустило в ", " · eased at ") + app.caregotchi.domain.hhmm(app.caregotchi.domain.minuteOf(a.end)) + (if (a.remains >= 0) " – ${a.remains}" else "") else ""
 
 /** Something taken that isn't on the sill, in a few words (#11). */
 @Composable
